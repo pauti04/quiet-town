@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1324">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Quiet Town">
+<title>Quiet Town</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .wrap {
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+    padding-left: max(18px, env(safe-area-inset-left, 0px));
+    padding-right: max(18px, env(safe-area-inset-right, 0px));
+  }
+  .sky { padding-top: env(safe-area-inset-top, 0px); }
+  .sky-row { position: relative; display: flex; align-items: center; gap: 10px; padding-block: 12px; min-height: 62px; }
+  .wordmark { font-family: var(--font-display); font-style: italic; font-weight: 600; font-size: 1.25rem; white-space: nowrap; }
+  .who { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: 0.9375rem; color: var(--muted); }
+  .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  main { display: grid; gap: 22px; padding-block: 18px calc(150px + env(safe-area-inset-bottom, 0px)); }
+  .phone-display { font-size: clamp(2.6rem, 13vw, 3.75rem); }
+  .phone-title { font-size: clamp(1.9rem, 8.5vw, 2.4rem); }
+  .stack { display: grid; gap: 10px; }
+  .eyebrow.is-turn { color: var(--accent-text); }
+
+  .dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding-top: 22px;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(to top, var(--bg) 72%, color-mix(in srgb, var(--bg) 0%, transparent));
+  }
+  .dock .wrap { display: grid; gap: 10px; }
+  .dock .lede { text-align: center; max-width: none; font-size: 0.9375rem; }
+
+  .field { display: grid; gap: 8px; }
+  .field label { font-weight: 600; }
+  .field small { color: var(--muted); font-size: 0.875rem; }
+  .field input {
+    width: 100%;
+    height: 56px;
+    padding: 0 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    font-size: 1.25rem;
+  }
+  .field input.code-input { font: 700 1.6rem var(--font-file); letter-spacing: 0.3em; text-transform: uppercase; }
+  .field input.code-input::placeholder { color: var(--line); }
+  .field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .link { border: 0; background: none; padding: 6px 0; color: var(--accent-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .back-link { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin-bottom: -10px; text-decoration: none; color: var(--muted); }
+  .back-link::before { content: ''; width: 8px; height: 8px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+
+  /* Home */
+  .hero { display: grid; gap: 12px; padding-top: 8px; }
+  .hero .display { font-size: clamp(3rem, 16vw, 4.4rem); }
+  .tiles { display: grid; gap: 10px; }
+  .tile {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    padding: 18px 48px 18px 18px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--fg);
+    text-align: left;
+    text-decoration: none;
+    transition: border-color 0.15s ease, transform 0.12s ease;
+  }
+  .tile::after {
+    content: '';
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    border-top: 2px solid var(--muted);
+    border-right: 2px solid var(--muted);
+    transform: translateY(-50%) rotate(45deg);
+  }
+  .tile:active { transform: scale(0.99); }
+  .tile-kicker { font: 700 0.6875rem/1.4 var(--font-file); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .tile-title { font-family: var(--font-display); font-style: italic; font-weight: 600; font-size: 1.9rem; line-height: 1.1; }
+  .tile-sub { color: var(--muted); font-size: 0.9375rem; }
+  .tile.is-main { border-color: var(--accent); background: var(--raised); }
+  .tile.is-main .tile-kicker { color: var(--accent-text); }
+  .tile.is-main::after { border-color: var(--accent-text); }
+  .home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 22px; }
+  .home-foot { margin: 0; text-align: center; color: var(--muted); font-size: 0.875rem; }
+  .home-foot a { color: inherit; text-underline-offset: 3px; }
+
+  /* Settings */
+  .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding-block: 12px; border-bottom: 1px dashed var(--line); }
+  .setting b { font-weight: 600; }
+  .setting small { display: block; color: var(--muted); font-size: 0.875rem; }
+
+  .me-row { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .me-row .display { overflow-wrap: anywhere; }
+  .seat-card { display: grid; gap: 6px; padding: 16px; border: 1px dashed var(--line); border-radius: 14px; }
+  .seat-card .seat-code { font: 700 2.2rem/1 var(--font-file); letter-spacing: 0.24em; color: var(--accent-text); }
+  .seat-card .lede { font-size: 0.9375rem; }
+
+  .picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .pick {
+    min-height: 60px;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+  }
+  .pick:active:not(:disabled) { transform: scale(0.98); }
+  .pick-text { display: grid; gap: 1px; min-width: 0; }
+  .pick .pn { font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; line-height: 1.2; }
+  .pick .pnote { font: 700 0.6875rem var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .pick[aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--raised); }
+  .pick[aria-pressed='true'] .pnote { color: var(--accent-text); }
+  .pick:disabled { opacity: 0.42; }
+  .pick.wide { grid-column: 1 / -1; justify-content: center; text-align: center; }
+
+  /* Role card, dealt face down */
+  .card {
+    display: block;
+    width: min(100%, 19rem);
+    margin-inline: auto;
+    padding: 12px;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: var(--raised);
+    text-align: center;
+  }
+  .card-frame {
+    min-height: 23rem;
+    padding: 24px 20px;
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .card p { margin: 0; }
+  .card-role { font-family: var(--font-display); font-style: italic; font-weight: 600; font-size: 3.1rem; line-height: 1; }
+  .card-team { font: 700 0.75rem var(--font-file); letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); }
+  .card-power { font-size: 1rem; }
+  .card-goal { font-size: 0.9375rem; color: var(--muted); }
+  .card-rule { width: 40%; height: 1px; background: var(--line); }
+  .card-back .card-frame {
+    background:
+      repeating-linear-gradient(45deg, color-mix(in srgb, var(--accent) 20%, transparent) 0 1px, transparent 1px 13px),
+      repeating-linear-gradient(-45deg, color-mix(in srgb, var(--accent) 20%, transparent) 0 1px, transparent 1px 13px);
+  }
+  .card-mark {
+    display: grid;
+    place-items: center;
+    width: 6rem;
+    height: 6rem;
+    border-radius: 50%;
+    background: var(--raised);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+    font-family: var(--font-display);
+    font-style: italic;
+    font-size: 3.4rem;
+    color: var(--accent-text);
+  }
+  .card-hint { font-weight: 600; background: var(--raised); padding: 4px 10px; border-radius: 6px; }
+  .deal { animation: deal 0.5s cubic-bezier(.2, .7, .2, 1) both; }
+  @keyframes deal { from { transform: perspective(900px) rotateY(80deg); opacity: 0.2; } to { transform: none; opacity: 1; } }
+
+  .moon {
+    width: 7.5rem;
+    height: 7.5rem;
+    border-radius: 50%;
+    background: var(--orb);
+    box-shadow: inset -28px -10px 0 0 var(--bg), 0 0 60px 6px color-mix(in srgb, var(--orb) 22%, transparent);
+    margin-block: 8px;
+    animation: breathe 6s ease-in-out infinite;
+  }
+  .sun {
+    width: 7rem;
+    height: 7rem;
+    border-radius: 50%;
+    background: var(--orb);
+    box-shadow: 0 0 70px 14px color-mix(in srgb, var(--orb) 45%, transparent);
+    margin-block: 8px;
+    animation: rise-sun 2.4s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  @keyframes breathe { 50% { transform: scale(1.04); opacity: 0.88; } }
+  @keyframes rise-sun { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .result { display: grid; gap: 6px; padding: 22px 20px; border-radius: 14px; border: 1px solid var(--accent); background: var(--raised); animation: pop 0.35s ease both; }
+  .result .display { font-size: 3rem; }
+  .result .verdict { font-size: 1.375rem; font-weight: 600; }
+  .result.is-mafia { border-color: var(--danger); }
+  .result.is-mafia .verdict { color: var(--danger); }
+  .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .findings li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .findings .when { font: 700 0.75rem var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .findings .who-cell { display: inline-flex; align-items: center; gap: 8px; }
+
+  .clock { margin: 0; font: 700 3.4rem/1 var(--font-file); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .clock.is-low { color: var(--danger); }
+
+  /* Everyone at the table, with private hunches */
+  .people { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .person { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; }
+  .person.is-out { background: transparent; }
+  .person.is-out .person-name { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .person-text { display: grid; min-width: 0; flex: 1; }
+  .person-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .person-sub { font: 700 0.625rem var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .mark { justify-self: start; margin-top: 2px; padding: 1px 7px; border-radius: 999px; font: 700 0.625rem/1.5 var(--font-file); letter-spacing: 0.08em; text-transform: uppercase; animation: pop 0.2s ease both; }
+  .mark-sus { background: var(--danger); color: var(--bg); }
+  .mark-trust { box-shadow: inset 0 0 0 1px var(--accent-text); color: var(--accent-text); }
+
+  .cast { list-style: none; margin: 0; padding: 0; display: grid; }
+  .cast li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .cast .nm { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .cast .rl { font: 700 0.75rem var(--font-file); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .cast li.won .rl { color: var(--accent-text); }
+
+  .sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    overflow-y: auto;
+    background: var(--bg);
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    animation: enter 0.25s ease both;
+  }
+  .sheet .wrap { display: grid; gap: 18px; }
+
+  .status-pill {
+    position: fixed;
+    left: 50%;
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--fg);
+    color: var(--bg);
+    font-size: 0.875rem;
+    font-weight: 600;
+    max-width: calc(100% - 32px);
+    text-align: center;
+    animation: pop 0.2s ease both;
+  }
+</style>
+</head>
+<body>
+<header class="sky">
+  <div class="wrap sky-row">
+    <span class="orb" aria-hidden="true"></span>
+    <span class="wordmark">Quiet Town</span>
+    <span class="who" id="who"></span>
+    <button type="button" class="btn btn-quiet btn-small" data-act="role-open" id="roleBtn" hidden>My role</button>
+  </div>
+</header>
+<main class="wrap" id="screen" aria-live="polite"></main>
+<div class="dock" id="dock" hidden><div class="wrap" id="dockInner"></div></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="Your role"><div class="wrap" id="sheetInner"></div></div>
+<p class="status-pill" id="pill" role="status" hidden></p>
+
+<script src="/config.js"></script>
+<script src="/shared.js"></script>
+<script>
+(() => {
+  const { BASE, esc, ROLES, rolePhrase, wonGame, avatar, patch, post, stream, store, buzz, mmss, normCode, rulesHTML } = Mafia;
+  const $ = (s) => document.querySelector(s);
+  const MARK = { sus: 'Suspect', trust: 'Trust' };
+
+  let seat = store.get('mafia-seat', null); // { room, token }
+  let V = null;
+  let lastData = '';
+  let conn = null;
+  const form = { room: '', name: store.get('mafia-name', '') || '', seat: '' };
+  let mode = 'home'; // home | join | rejoin, while not in a room
+  let openRoom = null; // a room the server offers on this network
+  const phonePrefs = Object.assign({ buzz: true, awake: true }, store.get('mafia-phone-prefs', {}));
+  const vibrate = (pattern) => { if (phonePrefs.buzz) buzz(pattern); };
+  let formError = '';
+  let notice = '';
+  let busy = false;
+  let leaving = false;
+  let roleShown = false; // the face-up card during the roles phase
+  let sheet = null; // 'role', 'rules' or 'settings' while a full-screen sheet is open
+  let sel = null; // local choice for the Doctor and Detective
+  let selKey = '';
+  let lastTurnKey = '';
+  let lastVoteKey = '';
+  let lastScreen = '';
+
+  const onWeb = /^https?:$/.test(location.protocol);
+  // Inside the apps the pages are files; on the web the server routes /host.
+  const hostHref = BASE ? 'host.html' : '/host';
+  // The privacy and support pages live on the game server; the apps open them in the browser.
+  const siteHref = (page) => `${BASE}/${page}`;
+  const roomFromPath = onWeb ? location.pathname.match(/^\/([A-Za-z0-9]{4})$/) : null;
+  const rejoinFromPath = onWeb ? location.pathname.match(/^\/r\/([A-Za-z0-9]{4})-([A-Za-z0-9]{4})$/) : null;
+  const netError = () => (BASE
+    ? 'Could not reach the game server. Check your internet connection.'
+    : 'Could not reach the game. Check that this phone is on the same Wi-Fi as the host.');
+
+  // ---------------------------------------------------------- connection
+  function connect() {
+    if (conn) conn.stop();
+    lastData = '';
+    V = null;
+    conn = stream(() => `/events/player?room=${encodeURIComponent(seat.room)}&token=${encodeURIComponent(seat.token)}`, {
+      onMessage(data) {
+        if (data === lastData) return;
+        lastData = data;
+        const v = JSON.parse(data);
+        if (v.gone) {
+          if (v.noRoom) leaveSeat('That room has closed. Ask the host for the room code on their screen.', '');
+          else leaveSeat(leaving ? '' : 'You are not in this room any more. The host may have removed you. You can join again.', v.room);
+          return;
+        }
+        V = v;
+        onView();
+        render();
+      },
+      onState(ok) { pill(ok ? '' : 'Reconnecting to the game...'); },
+    });
+  }
+
+  function takeSeat(room, token) {
+    seat = { room, token };
+    store.set('mafia-seat', seat);
+    formError = '';
+    notice = '';
+    if (onWeb && location.pathname !== '/' + room) {
+      try { history.replaceState(null, '', '/' + room); } catch {}
+    }
+    connect();
+  }
+
+  function leaveSeat(msg, room) {
+    if (conn) { conn.stop(); conn = null; }
+    seat = null;
+    store.set('mafia-seat', null);
+    V = null;
+    leaving = false;
+    notice = msg || '';
+    if (room != null) form.room = room;
+    // With something to explain, show it on the join form; otherwise go home.
+    mode = notice ? 'join' : 'home';
+    keepAwake(false);
+    render();
+  }
+
+  // Moving between home and the join forms. On the web each step is a history
+  // entry, so the browser's (and Android's) back button returns home.
+  function go(next) {
+    formError = '';
+    if (next === 'home' && history.state && history.state.mode) { history.back(); return; }
+    if (onWeb && next !== 'home' && mode === 'home') { try { history.pushState({ mode: next }, ''); } catch {} }
+    mode = next;
+    render();
+  }
+  window.addEventListener('popstate', (e) => {
+    if (seat) return;
+    mode = (e.state && e.state.mode) || 'home';
+    formError = '';
+    render();
+  });
+
+  function pill(msg) {
+    const p = $('#pill');
+    p.textContent = msg;
+    p.hidden = !msg;
+  }
+  let flashTimer = null;
+  function flash(msg) {
+    pill(msg);
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => pill(''), 3200);
+  }
+
+  // Keep a sleepy hosted server awake while this phone holds a seat (see host.html).
+  setInterval(() => { if (seat) fetch(`${BASE}/healthz`, { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
+
+  async function act(type, extra) {
+    if (busy || !seat) return;
+    busy = true;
+    render();
+    try {
+      const d = await post('/api/act', { room: seat.room, token: seat.token, type, ...extra });
+      if (d.error && !d.gone && !d.noRoom) flash(d.error);
+      if (d.noRoom) leaveSeat('That room has closed. Ask the host for the room code on their screen.', '');
+      else if (d.gone) leaveSeat('You are not in this room any more. You can join again.', seat.room);
+    } catch {
+      flash(netError());
+    }
+    busy = false;
+    render();
+  }
+
+  function fail(msg) {
+    formError = msg;
+    render();
+  }
+
+  async function doJoin() {
+    const room = normCode(form.room);
+    const name = form.name.trim();
+    if (room.length !== 4) return fail('Enter the 4-letter room code from the host screen.');
+    if (!name) return fail('Type your name first.');
+    busy = true;
+    render();
+    try {
+      const d = await post('/api/join', { room, name });
+      if (d.error) formError = d.error;
+      else {
+        store.set('mafia-name', name);
+        takeSeat(d.room, d.token);
+      }
+    } catch {
+      formError = netError();
+    }
+    busy = false;
+    render();
+  }
+
+  async function doRejoin() {
+    const room = normCode(form.room);
+    const code = normCode(form.seat);
+    if (room.length !== 4) return fail('Enter the 4-letter room code from the host screen.');
+    if (code.length !== 4) return fail('Enter your 4-letter seat code. The host can show it.');
+    busy = true;
+    render();
+    try {
+      const d = await post('/api/rejoin', { room, code });
+      if (d.error) formError = d.error;
+      else {
+        if (d.name) form.name = d.name;
+        mode = 'join';
+        takeSeat(d.room, d.token);
+      }
+    } catch {
+      formError = netError();
+    }
+    busy = false;
+    render();
+  }
+
+  // Keep the screen on during a game so a sleeping phone never misses its turn.
+  let wake = null;
+  async function keepAwake(on) {
+    if (!phonePrefs.awake) on = false;
+    try {
+      const native = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.KeepAwake;
+      if (native) { on ? native.keepAwake() : native.allowSleep(); return; }
+      if (!('wakeLock' in navigator)) return;
+      if (on && !wake && document.visibilityState === 'visible') {
+        wake = await navigator.wakeLock.request('screen');
+        wake.addEventListener('release', () => { wake = null; });
+      } else if (!on && wake) {
+        const w = wake;
+        wake = null;
+        await w.release();
+      }
+    } catch {}
+  }
+  const inGame = () => V && !['lobby', 'over'].includes(V.phase);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && inGame()) keepAwake(true); });
+
+  // The phone runs its own copy of the discussion clock between updates.
+  let clockEnd = null;
+  let clockTimer = null;
+  function syncClock() {
+    const d = V.phase === 'day' ? V.day : null;
+    clockEnd = d && d.running ? Date.now() + d.left * 1000 : null;
+    clearInterval(clockTimer);
+    if (clockEnd) clockTimer = setInterval(paintClock, 500);
+  }
+  function clockLeft() {
+    if (!V || !V.day) return 0;
+    return clockEnd ? Math.max(0, Math.ceil((clockEnd - Date.now()) / 1000)) : V.day.left;
+  }
+  function paintClock() {
+    const c = $('#pclock');
+    if (!c) return;
+    const left = clockLeft();
+    c.textContent = mmss(left);
+    c.classList.toggle('is-low', left <= 10);
+  }
+
+  function onView() {
+    const t = V.turn;
+    const key = t ? `${V.gameId}-${V.round}-${t.role}` : '';
+    if (key && key !== lastTurnKey) {
+      sheet = null;
+      vibrate([60]);
+    }
+    lastTurnKey = key;
+    const voteKey = V.phase === 'vote' && V.me && V.me.alive ? `${V.gameId}-${V.round}` : '';
+    if (voteKey && voteKey !== lastVoteKey) vibrate([40, 70, 40]);
+    lastVoteKey = voteKey;
+    if (key !== selKey) { sel = null; selKey = key; }
+    if (V.phase !== 'roles') roleShown = false;
+    document.title = t ? 'Your turn · Quiet Town' : 'Quiet Town';
+    syncClock();
+    keepAwake(inGame());
+  }
+
+  // ---------------------------------------------------------- hunches
+  // Private notes on who you suspect, kept on this phone for this game only.
+  function marks() {
+    const all = store.get('mafia-notes', null);
+    return V && all && all.gameId === V.gameId ? all.marks : {};
+  }
+  function cycleMark(id) {
+    const m = { ...marks() };
+    const next = m[id] == null ? 'sus' : m[id] === 'sus' ? 'trust' : null;
+    if (next) m[id] = next;
+    else delete m[id];
+    store.set('mafia-notes', { gameId: V.gameId, marks: m });
+    vibrate([15]);
+    render();
+  }
+
+  // ---------------------------------------------------------- helpers
+  const P = (id) => V.players.find((p) => p.id === id);
+  const nm = (id) => (P(id) ? esc(P(id).name) : 'someone');
+  const me = () => V.me;
+  const aliveCount = () => V.players.filter((p) => p.alive).length;
+  function sky() {
+    if (!V) return 'night';
+    if (['morning', 'day', 'vote', 'verdict'].includes(V.phase)) return 'day';
+    if (V.phase === 'over') return V.winner === 'mafia' ? 'night' : 'day';
+    return 'night';
+  }
+  const ghostRole = (id) => (V.ghost ? (V.ghost.find((g) => g.id === id) || {}).role : null);
+
+  function cardFront(role, animate) {
+    const r = ROLES[role];
+    return `
+      <div class="card ${animate ? 'deal' : ''}">
+        <div class="card-frame">
+          <p class="eyebrow">You are</p>
+          <p class="card-role">${r.name}</p>
+          ${r.teamLabel !== r.name ? `<p class="card-team">${r.teamLabel}</p>` : ''}
+          <span class="card-rule"></span>
+          <p class="card-power">${r.power}</p>
+          <p class="card-goal">${r.goal}</p>
+        </div>
+      </div>`;
+  }
+  function cardBack() {
+    return `
+      <button type="button" class="card card-back deal" data-act="reveal" aria-label="Show my role">
+        <span class="card-frame">
+          <span class="card-mark" aria-hidden="true">M</span>
+          <span class="card-hint">Tap to see your role</span>
+        </span>
+      </button>`;
+  }
+  function teamNote() {
+    if (!V.team) return '';
+    if (!V.team.length) return '<p class="note">You are the only member of the Mafia.</p>';
+    const names = V.team.map((t) => `<b>${esc(t.name)}</b>${t.role === 'godfather' ? ' (Godfather)' : ''}${t.alive ? '' : ' (out)'}`).join(', ');
+    return `<p class="note">Your Mafia team: ${names}. They know you too.</p>`;
+  }
+  function findingsList() {
+    if (!V.findings || !V.findings.length) return '';
+    return `<ul class="findings">${V.findings.map((f) => `
+      <li><span class="who-cell">${P(f.target) ? avatar(P(f.target), 26) : ''}<span><span class="when">Night ${f.round}</span> ${nm(f.target)}</span></span><b>${f.isMafia ? 'Mafia' : 'Not Mafia'}</b></li>`).join('')}</ul>`;
+  }
+  function pickGrid(options, chosen, actName, withMarks) {
+    const m = withMarks ? marks() : {};
+    return `<div class="picks" role="group">${options.map((o) => {
+      const note = o.note || (m[o.id] ? `Your hunch: ${MARK[m[o.id]]}` : '');
+      return `
+      <button type="button" class="pick" data-act="${actName}" data-id="${o.id}" aria-pressed="${o.id === chosen}" ${o.disabled || busy ? 'disabled' : ''}>
+        ${avatar(P(o.id) || o, 32)}<span class="pick-text"><span class="pn">${esc(o.name)}</span>${note ? `<span class="pnote">${esc(note)}</span>` : ''}</span>
+      </button>`;
+    }).join('')}</div>`;
+  }
+  function peopleHTML(canMark) {
+    const m = marks();
+    return `<ul class="people">${V.players.map((p) => {
+      const isMe = p.id === me().id;
+      const role = p.role || ghostRole(p.id);
+      const sub = isMe ? 'You' : role ? ROLES[role].name : !p.alive ? 'Out' : p.bot ? 'Practice' : '';
+      const tag = !isMe && p.alive && m[p.id] ? `<span class="mark mark-${m[p.id]}">${MARK[m[p.id]]}</span>` : '';
+      const below = tag || (sub ? `<span class="person-sub">${esc(sub)}</span>` : '');
+      const inner = `${avatar(p, 34, p.alive ? '' : 'is-out')}<span class="person-text"><span class="person-name">${esc(p.name)}</span>${below}</span>`;
+      return canMark && !isMe && p.alive
+        ? `<li><button type="button" class="person" data-act="mark" data-id="${p.id}" aria-label="${esc(p.name)}: tap to change your hunch">${inner}</button></li>`
+        : `<li><div class="person ${p.alive ? '' : 'is-out'}">${inner}</div></li>`;
+    }).join('')}</ul>`;
+  }
+
+  // ---------------------------------------------------------- screens
+  function sHome() {
+    return {
+      key: 'home',
+      body: `
+        <div class="hero">
+          <p class="eyebrow">A Mafia party game for 6 to 12</p>
+          <h1 class="display">Trust no one.</h1>
+          <p class="lede">One screen runs the table and reads out the night. Everyone else plays on their own phone.</p>
+        </div>
+        <div class="tiles">
+          <button type="button" class="tile is-main" data-act="go-join">
+            <span class="tile-kicker">${openRoom ? `Room ${esc(openRoom)} is open on this network` : 'Most players start here'}</span>
+            <span class="tile-title">Join a game</span>
+            <span class="tile-sub">${openRoom ? 'Tap, type your name, and you are in.' : 'Enter the room code from the host screen, or scan its QR code with your camera.'}</span>
+          </button>
+          <a class="tile" href="${hostHref}">
+            <span class="tile-kicker">One per group</span>
+            <span class="tile-title">Host a game</span>
+            <span class="tile-sub">Run the table from this device and put it where everyone can see and hear it. A laptop or tablet works best.</span>
+          </a>
+        </div>
+        <nav class="home-links" aria-label="More">
+          <button type="button" class="link" data-act="rules-open">How to play</button>
+          <button type="button" class="link" data-act="go-rejoin">Rejoin a seat</button>
+          <button type="button" class="link" data-act="settings-open">Settings</button>
+        </nav>
+        <p class="home-foot">No accounts, no ads. Names are kept only while the room is open. <a href="${siteHref('privacy')}">Privacy</a></p>`,
+      dock: '',
+    };
+  }
+
+  function sJoin() {
+    const rejoin = mode === 'rejoin';
+    return {
+      key: 'join-' + mode,
+      body: `
+        <button type="button" class="link back-link" data-act="home">Home</button>
+        <p class="eyebrow">${rejoin ? 'Back to your seat' : 'Join the game'}</p>
+        <h1 class="display phone-display">${rejoin ? 'Rejoin.' : 'Take a seat.'}</h1>
+        ${notice ? `<p class="note">${esc(notice)}</p>` : ''}
+        <form class="stack" id="joinForm" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="roomInput">Room code</label>
+            <input id="roomInput" class="code-input" maxlength="4" value="${esc(form.room)}" placeholder="ABCD" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="next">
+          </div>
+          ${rejoin ? `
+          <div class="field">
+            <label for="seatInput">Seat code</label>
+            <input id="seatInput" class="code-input" maxlength="4" value="${esc(form.seat)}" placeholder="K7PD" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+            <small>On the host screen, tap Rejoin next to your name to see it.</small>
+          </div>` : `
+          <div class="field">
+            <label for="nameInput">Your name</label>
+            <input id="nameInput" maxlength="16" value="${esc(form.name)}" autocapitalize="words" enterkeyhint="go">
+          </div>`}
+          ${formError ? `<p class="error" role="alert">${esc(formError)}</p>` : ''}
+        </form>
+        <p class="lede"><button type="button" class="link" data-act="mode">${rejoin ? 'New player? Join instead' : 'Dropped out of a game? Rejoin your seat'}</button></p>
+        <p class="lede"><button type="button" class="link" data-act="rules-open">How to play</button></p>`,
+      dock: `<button type="button" class="btn btn-primary btn-wide" data-act="${rejoin ? 'rejoin' : 'join'}" ${busy ? 'disabled' : ''}>${busy ? 'Joining...' : rejoin ? 'Rejoin' : 'Join'}</button>`,
+    };
+  }
+
+  function sLobby() {
+    const need = Math.max(0, V.minPlayers - V.players.length);
+    return {
+      key: 'lobby',
+      body: `
+        <p class="eyebrow">Room ${esc(V.room)}</p>
+        <div class="me-row">${avatar(me(), 64)}<h1 class="display phone-display">${esc(me().name)}</h1></div>
+        <p class="lede">You're in. The host deals roles when everyone has joined. ${V.players.length} of ${V.maxPlayers} seats taken${need ? `, ${need} more needed` : ''}.</p>
+        <div class="roster">${V.players.map((p) => `<span class="chip">${avatar(p, 22)}${esc(p.name)}${p.bot ? '<small>practice</small>' : ''}</span>`).join('')}</div>
+        <div class="seat-card">
+          <span class="eyebrow">Your seat code</span>
+          <span class="seat-code">${esc(me().code)}</span>
+          <span class="lede">If your phone drops out mid-game, rejoin with room ${esc(V.room)} and this code.</span>
+        </div>
+        <nav class="home-links" aria-label="More">
+          <button type="button" class="link" data-act="rules-open">How to play</button>
+          <button type="button" class="link" data-act="settings-open">Settings</button>
+        </nav>`,
+      dock: `<button type="button" class="btn btn-quiet btn-wide" data-act="leave" ${busy ? 'disabled' : ''}>Leave the room</button>`,
+    };
+  }
+
+  function sRoles() {
+    const ready = V.players.filter((p) => p.ready).length;
+    if (me().ready) {
+      return {
+        key: 'roles-ready',
+        body: `
+          <p class="eyebrow">Roles dealt</p>
+          <h1 class="display phone-display">Ready.</h1>
+          <p class="lede">${ready} of ${V.players.length} players are ready. ${V.settings && V.settings.auto ? 'Night falls once everyone is.' : 'Night falls when the host starts it.'} Tap My role at the top any time to check your card.</p>
+          <div class="moon" aria-hidden="true"></div>`,
+        dock: '',
+      };
+    }
+    return {
+      key: 'roles-' + roleShown,
+      body: `
+        <p class="eyebrow">Roles dealt</p>
+        ${roleShown ? cardFront(me().role, true) + teamNote() : cardBack()}
+        <p class="lede">Keep your screen away from everyone else.</p>`,
+      dock: roleShown
+        ? `<button type="button" class="btn btn-primary btn-wide" data-act="ready" ${busy ? 'disabled' : ''}>I'm ready</button>`
+        : '<button type="button" class="btn btn-quiet btn-wide" data-act="reveal">Show my role</button>',
+    };
+  }
+
+  function sNightIdle() {
+    if (!me().alive) {
+      return {
+        key: 'night-out',
+        body: `
+          <p class="eyebrow">Night ${V.round}</p>
+          <h1 class="display phone-display">You're out.</h1>
+          <p class="lede">Close your eyes with everyone else and stay quiet. No hints.</p>
+          ${V.ghost ? `<div class="stack"><p class="eyebrow">Everyone's role</p>${peopleHTML(false)}</div>` : '<div class="moon" aria-hidden="true"></div>'}`,
+        dock: '',
+      };
+    }
+    return {
+      key: 'night-idle',
+      body: `
+        <p class="eyebrow">Night ${V.round}</p>
+        <h1 class="display phone-display">Eyes closed.</h1>
+        <p class="lede">Listen for the host. When your role is called, open your eyes. Your turn will be waiting on this screen.</p>
+        <div class="moon" aria-hidden="true"></div>`,
+      dock: '',
+    };
+  }
+
+  function sMafia(t) {
+    const team = (V.team || []).filter((m) => m.alive);
+    const lines = team.map((m) => {
+      const pk = t.picks.find((x) => x.by === m.id);
+      return `<li><span class="who-cell">${avatar(m, 26)}${esc(m.name)}${m.role === 'godfather' ? ' (Godfather)' : ''}</span><b>${pk ? nm(pk.target) + (pk.confirmed ? ', locked' : '') : 'choosing'}</b></li>`;
+    }).join('');
+    const bossAlive = t.boss || team.some((m) => m.role === 'godfather');
+    let rule;
+    if (!team.length) rule = 'You choose alone tonight.';
+    else if (t.boss) rule = 'Agree on one name. If your team splits evenly, your pick decides.';
+    else if (bossAlive) rule = 'Agree on one name. If your team splits evenly, the Godfather decides.';
+    else rule = 'Agree on one name. If your team splits, the name with the most picks is the target, and a tie is settled at random.';
+    return {
+      key: 'turn-mafia',
+      body: `
+        <p class="eyebrow is-turn">Your turn · Night ${V.round}, Mafia</p>
+        <h1 class="title phone-title">Who is your target?</h1>
+        ${team.length ? `<div class="stack"><p class="eyebrow">Your team's picks</p><ul class="findings">${lines}</ul></div>` : ''}
+        ${pickGrid(t.options, t.mine, t.confirmed ? 'noop' : 'mafia-pick')}
+        <p class="note">${rule}</p>`,
+      dock: t.confirmed
+        ? '<p class="lede">Locked in. Waiting for the rest of your team.</p>'
+        : `<button type="button" class="btn btn-primary btn-wide" data-act="mafia-confirm" ${t.mine == null || busy ? 'disabled' : ''}>${t.mine == null ? 'Pick a target' : `Lock in ${nm(t.mine)}`}</button>`,
+    };
+  }
+
+  function sDoctor(t) {
+    return {
+      key: 'turn-doctor',
+      body: `
+        <p class="eyebrow is-turn">Your turn · Night ${V.round}, Doctor</p>
+        <h1 class="title phone-title">Who do you save tonight?</h1>
+        ${pickGrid(t.options, sel, 'select', true)}
+        <p class="note">If the Mafia chooses the player you save, that player survives.</p>`,
+      dock: `<button type="button" class="btn btn-primary btn-wide" data-act="doctor-confirm" ${sel == null || busy ? 'disabled' : ''}>${sel == null ? 'Pick someone to save' : `Save ${nm(sel)}`}</button>`,
+    };
+  }
+
+  function sDetective(t) {
+    if (t.result) {
+      return {
+        key: 'turn-detective-result',
+        body: `
+          <p class="eyebrow is-turn">Your turn · Night ${V.round}, Detective</p>
+          <div class="result ${t.result.isMafia ? 'is-mafia' : ''}">
+            ${P(t.result.target) ? avatar(P(t.result.target), 48) : ''}
+            <p class="display">${nm(t.result.target)}</p>
+            <p class="verdict">${t.result.isMafia ? 'is Mafia.' : 'is not Mafia.'}</p>
+          </div>
+          ${V.findings && V.findings.length ? `<div class="stack"><p class="eyebrow">What you know</p>${findingsList()}</div>` : ''}
+          <p class="note">Remember it. Tap Done, then close your eyes.</p>`,
+        dock: `<button type="button" class="btn btn-primary btn-wide" data-act="detective-done" ${busy ? 'disabled' : ''}>Done</button>`,
+      };
+    }
+    return {
+      key: 'turn-detective',
+      body: `
+        <p class="eyebrow is-turn">Your turn · Night ${V.round}, Detective</p>
+        <h1 class="title phone-title">Who do you investigate?</h1>
+        ${pickGrid(t.options, sel, 'select', true)}
+        ${V.findings && V.findings.length ? `<div class="stack"><p class="eyebrow">What you know</p>${findingsList()}</div>` : ''}`,
+      dock: `<button type="button" class="btn btn-primary btn-wide" data-act="detective-confirm" ${sel == null || busy ? 'disabled' : ''}>${sel == null ? 'Pick someone' : `Investigate ${nm(sel)}`}</button>`,
+    };
+  }
+
+  function sNight() {
+    const t = V.turn;
+    if (!t) return sNightIdle();
+    if (t.role === 'mafia') return sMafia(t);
+    if (t.role === 'doctor') return sDoctor(t);
+    if (t.role === 'detective') return sDetective(t);
+    return sNightIdle();
+  }
+
+  function sMorning() {
+    const m = V.morning || {};
+    if (!m.revealed) {
+      return {
+        key: 'morning-wait',
+        body: `
+          <p class="eyebrow">Morning, day ${V.round}</p>
+          <h1 class="display phone-display">Wake up.</h1>
+          <p class="lede">Eyes open. Listen to the host to hear what happened in the night.</p>
+          <div class="sun" aria-hidden="true"></div>`,
+        dock: '',
+      };
+    }
+    const k = m.killed;
+    const mine = k === me().id;
+    let body;
+    if (mine) body = '<h1 class="display phone-display">You were killed.</h1><p class="lede">The Mafia got you in the night. You can watch, but do not talk about the game or give anything away.</p>';
+    else if (k != null) body = `<div class="me-row">${avatar(P(k), 56, 'is-out')}<h1 class="display phone-display">${nm(k)}</h1></div><p class="lede">was killed in the night.${P(k).role ? ` ${nm(k)} was ${rolePhrase(P(k).role)}.` : ''}</p>`;
+    else if (m.saved) body = '<h1 class="display phone-display">Saved.</h1><p class="lede">The Mafia struck, but the Doctor got there first. Nobody died.</p>';
+    else body = '<h1 class="display phone-display">Everyone woke up.</h1><p class="lede">Nobody died last night.</p>';
+    return {
+      key: 'morning-' + k,
+      body: `<p class="eyebrow">Morning, day ${V.round}</p>${body}<p class="note">Look up at the host screen.</p>`,
+      dock: '',
+    };
+  }
+
+  function sDay() {
+    const d = V.day;
+    const timed = d && d.total > 0;
+    const alive = me().alive;
+    const left = clockLeft();
+    return {
+      key: 'day',
+      body: `
+        <p class="eyebrow">Day ${V.round}, ${aliveCount()} still in</p>
+        <h1 class="display phone-display">${alive ? 'Talk it over.' : "You're out."}</h1>
+        ${timed ? `<p class="clock ${left <= 10 && (d.running || d.over) ? 'is-low' : ''}" id="pclock">${mmss(left)}</p>` : ''}
+        <p class="lede">${alive ? 'Tap a name to note your hunch: Suspect, Trust, or clear. Only you can see it.' : 'Watch quietly. Do not give anything away.'}</p>
+        ${peopleHTML(alive)}`,
+      dock: alive ? readyDock() : '',
+    };
+  }
+
+  // Done talking? When every person still in is ready, the vote opens.
+  function readyDock() {
+    const ready = V.day && V.day.ready ? V.day.ready : [];
+    const people = V.players.filter((p) => p.alive && !p.bot).length;
+    const mine = ready.includes(me().id);
+    return `
+      <p class="lede">${ready.length} of ${people} ready to vote</p>
+      <button type="button" class="btn ${mine ? 'btn-quiet' : 'btn-primary'} btn-wide" data-act="ready-vote" ${busy ? 'disabled' : ''}>${mine ? 'Not ready yet' : 'Ready to vote'}</button>`;
+  }
+
+  function sVote() {
+    const voted = (V.voted || []).length;
+    if (!me().alive) {
+      return {
+        key: 'vote-out',
+        body: `
+          <p class="eyebrow">Day ${V.round} vote</p>
+          <h1 class="display phone-display">The town is voting.</h1>
+          <p class="lede">You are out, so you cannot vote. ${voted} of ${aliveCount()} have voted.</p>`,
+        dock: '',
+      };
+    }
+    const opts = V.players.filter((p) => p.alive && p.id !== me().id).map((p) => ({ id: p.id, name: p.name }));
+    const mine = V.myVote;
+    return {
+      key: 'vote',
+      body: `
+        <p class="eyebrow">Day ${V.round} vote</p>
+        <h1 class="title phone-title">Who should leave the town?</h1>
+        <div class="stack">
+          ${pickGrid(opts, mine, 'vote', true)}
+          <div class="picks"><button type="button" class="pick wide" data-act="vote" data-id="-1" aria-pressed="${mine === -1}" ${busy ? 'disabled' : ''}><span class="pick-text"><span class="pn">Skip</span><span class="pnote">Nobody today</span></span></button></div>
+        </div>
+        <p class="note">Most votes is out. A tie, or more skips than votes, means nobody leaves.</p>`,
+      dock: `<p class="lede">${mine == null ? 'Tap a name to vote.' : `You voted for ${mine === -1 ? 'nobody' : nm(mine)}. You can change it until everyone has voted.`} ${voted} of ${aliveCount()} in.</p>`,
+    };
+  }
+
+  function sVerdict() {
+    const vd = V.verdict || {};
+    if (!vd.revealed) {
+      return {
+        key: 'verdict-wait',
+        body: `
+          <p class="eyebrow">Day ${V.round} verdict</p>
+          <h1 class="display phone-display">Counting the votes.</h1>
+          <p class="lede">Phones down. Watch the host screen.</p>`,
+        dock: '',
+      };
+    }
+    const out = vd.out;
+    const mine = out === me().id;
+    let body;
+    if (mine) body = '<h1 class="display phone-display">You were voted out.</h1><p class="lede">You can stay and watch. Keep quiet about what you know.</p>';
+    else if (out != null) body = `<div class="me-row">${avatar(P(out), 56, 'is-out')}<h1 class="display phone-display">${nm(out)} is out.</h1></div><p class="lede">${P(out).role ? `${nm(out)} was ${rolePhrase(P(out).role)}.` : 'Their role stays secret.'}</p>`;
+    else body = `<h1 class="display phone-display">Nobody leaves.</h1><p class="lede">${vd.reason === 'tie' ? 'The vote tied.' : 'Not enough votes landed on one name.'}</p>`;
+    return {
+      key: 'verdict-' + out,
+      body: `<p class="eyebrow">Day ${V.round} verdict</p>${body}<p class="note">The full count is on the host screen.</p>`,
+      dock: '',
+    };
+  }
+
+  function sOver() {
+    const w = V.winner;
+    const myRole = me().role;
+    const won = wonGame(myRole, w);
+    const head = w === 'town' ? 'The town wins.' : w === 'mafia' ? 'The Mafia wins.' : 'The Jester wins.';
+    const rec = (V.scores || []).find((r) => r.name.toLowerCase() === me().name.toLowerCase());
+    return {
+      key: 'over',
+      body: `
+        <p class="eyebrow">Game over</p>
+        <h1 class="display phone-display">${won ? 'You won.' : 'You lost.'}</h1>
+        <p class="lede">${head} You were ${rolePhrase(myRole)}.${rec ? ` Tonight you have won ${rec.wins} of ${rec.games}.` : ''}</p>
+        <ul class="cast">${V.players.map((p) => `
+          <li class="${wonGame(p.role, w) ? 'won' : ''}">${avatar(p, 32, p.alive ? '' : 'is-out')}<span class="nm">${esc(p.name)}${p.id === me().id ? ' (you)' : ''}</span><span class="rl">${p.role ? ROLES[p.role].name : ''}</span></li>`).join('')}</ul>
+        <p class="note">The host can start another round with the same players.</p>`,
+      dock: '',
+    };
+  }
+
+  function screen() {
+    if (!seat) return mode === 'home' ? sHome() : sJoin();
+    if (!V) {
+      return {
+        key: 'connecting',
+        body: `<p class="eyebrow">Connecting</p><h1 class="display phone-display">Finding the table.</h1><p class="lede">${BASE ? 'If this takes more than a few seconds, check your internet connection.' : 'If this takes more than a few seconds, check that this phone is on the same Wi-Fi as the host.'}</p><div class="moon" aria-hidden="true"></div>`,
+        dock: '<button type="button" class="btn btn-quiet btn-wide" data-act="forget">Join a different room</button>',
+      };
+    }
+    switch (V.phase) {
+      case 'lobby': return sLobby();
+      case 'roles': return sRoles();
+      case 'night': return sNight();
+      case 'morning': return sMorning();
+      case 'day': return sDay();
+      case 'vote': return sVote();
+      case 'verdict': return sVerdict();
+      case 'over': return sOver();
+      default: return sJoin();
+    }
+  }
+
+  function renderSheet() {
+    const sh = $('#sheet');
+    const role = sheet === 'role' && V && V.me && V.me.role;
+    const open = role || sheet === 'rules' || sheet === 'settings';
+    sh.hidden = !open;
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (!open) return;
+    sh.setAttribute('aria-label', role ? 'Your role' : sheet === 'settings' ? 'Settings' : 'How to play');
+    if (sheet === 'settings') return patch($('#sheetInner'), settingsHTML());
+    patch($('#sheetInner'), role ? `
+      ${cardFront(V.me.role, false)}
+      ${teamNote()}
+      ${V.findings && V.findings.length ? `<div class="stack"><p class="eyebrow">What you know</p>${findingsList()}</div>` : ''}
+      <button type="button" class="btn btn-primary btn-wide" data-act="sheet-close">Hide my role</button>
+      <button type="button" class="link" data-act="rules-open">How to play</button>` : `
+      <p class="eyebrow">How to play</p>
+      <h1 class="display phone-title">Quiet Town</h1>
+      ${rulesHTML(V && V.settings)}
+      <button type="button" class="btn btn-primary btn-wide" data-act="sheet-close">Got it</button>`);
+  }
+
+  function settingsHTML() {
+    const sw = (key, label) => `<button type="button" class="switch" role="switch" aria-checked="${!!phonePrefs[key]}" data-act="phone-pref" data-key="${key}" aria-label="${label}"></button>`;
+    return `
+      <p class="eyebrow">This phone</p>
+      <h1 class="display phone-title">Settings</h1>
+      <div class="field">
+        <label for="nameDefault">Your name</label>
+        <input id="nameDefault" maxlength="16" value="${esc(form.name)}" autocapitalize="words" autocomplete="off" enterkeyhint="done">
+        <small>Filled in for you when you join a game.</small>
+      </div>
+      <div>
+        <div class="setting"><div><b>Vibrate on your turn</b><small>A buzz when your role is called at night, and when the vote opens.</small></div>${sw('buzz', 'Vibrate on your turn')}</div>
+        <div class="setting"><div><b>Keep the screen on</b><small>During a game, so the phone does not sleep through your turn.${onWeb ? ' Browsers allow this only on a secure (https) address.' : ''}</small></div>${sw('awake', 'Keep the screen on')}</div>
+      </div>
+      <p class="lede">No accounts, no ads and no tracking. Your name is kept on the game server only while the room is open, and your hunches stay on this phone.</p>
+      <nav class="home-links" aria-label="About">
+        <a class="link" href="${siteHref('privacy')}">Privacy policy</a>
+        <a class="link" href="${siteHref('support')}">Help and contact</a>
+      </nav>
+      <button type="button" class="btn btn-primary btn-wide" data-act="sheet-close">Done</button>`;
+  }
+
+  function syncFormError() {
+    const f = $('#joinForm');
+    if (!f) return;
+    const err = f.querySelector('.error');
+    if (formError && !err) f.insertAdjacentHTML('beforeend', `<p class="error" role="alert">${esc(formError)}</p>`);
+    else if (err) { if (formError) err.textContent = formError; else err.remove(); }
+  }
+
+  function render() {
+    Mafia.setSky(sky());
+    const hasRole = !!(V && V.me && V.me.role && V.phase !== 'lobby');
+    $('#roleBtn').hidden = !hasRole || (V.phase === 'roles' && !V.me.ready);
+    patch($('#who'), V && V.me ? `${avatar(V.me, 26)}<span>${esc(V.me.name)}</span>` : '');
+    const s = screen();
+    const active = document.activeElement;
+    const typing = active && active.tagName === 'INPUT' && $('#screen').contains(active);
+    if (typing && s.key === lastScreen) syncFormError(); // keep the keyboard up while typing
+    else patch($('#screen'), s.body);
+    patch($('#dockInner'), s.dock || '');
+    $('#dock').hidden = !s.dock;
+    if (s.key !== lastScreen) {
+      window.scrollTo(0, 0);
+      const el = $('#screen');
+      el.classList.remove('enter');
+      void el.offsetWidth;
+      el.classList.add('enter');
+      lastScreen = s.key;
+    }
+    renderSheet();
+  }
+
+  // ---------------------------------------------------------- input
+  document.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.id === 'roomInput' || t.id === 'seatInput') {
+      const v = normCode(t.value);
+      if (t.value !== v) t.value = v;
+      if (t.id === 'roomInput') form.room = v;
+      else form.seat = v;
+      // A full room code moves you on to the next box.
+      if (t.id === 'roomInput' && v.length === 4) {
+        const next = $('#nameInput') || $('#seatInput');
+        if (next && !next.value) next.focus();
+      }
+    } else if (t.id === 'nameInput') {
+      form.name = t.value;
+    } else if (t.id === 'nameDefault') {
+      form.name = t.value;
+      store.set('mafia-name', t.value.trim());
+      return;
+    } else return;
+    if (formError) { formError = ''; syncFormError(); }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.closest || !e.target.closest('#joinForm')) return;
+    e.preventDefault();
+    if (e.target.id === 'roomInput') {
+      const next = $('#nameInput') || $('#seatInput');
+      if (next) next.focus();
+      return;
+    }
+    if (mode === 'rejoin') doRejoin();
+    else doJoin();
+  });
+  document.addEventListener('submit', (e) => e.preventDefault());
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    const id = d.id == null ? null : Number(d.id);
+    switch (d.act) {
+      case 'join': doJoin(); break;
+      case 'rejoin': doRejoin(); break;
+      case 'mode': mode = mode === 'join' ? 'rejoin' : 'join'; formError = ''; render(); break;
+      case 'home': go('home'); break;
+      case 'go-join': go('join'); break;
+      case 'go-rejoin': go('rejoin'); break;
+      case 'settings-open': sheet = 'settings'; $('#sheet').scrollTo(0, 0); render(); break;
+      case 'phone-pref':
+        phonePrefs[d.key] = !phonePrefs[d.key];
+        store.set('mafia-phone-prefs', phonePrefs);
+        if (d.key === 'buzz' && phonePrefs.buzz) buzz([30]);
+        if (d.key === 'awake') keepAwake(inGame());
+        render();
+        break;
+      case 'leave': leaving = true; act('leave'); break;
+      case 'forget': leaveSeat('', seat ? seat.room : ''); mode = 'join'; render(); break;
+      case 'reveal': roleShown = true; vibrate([20]); render(); break;
+      case 'ready': act('ready'); break;
+      case 'role-open': sheet = 'role'; render(); break;
+      case 'rules-open': sheet = 'rules'; $('#sheet').scrollTo(0, 0); render(); break;
+      case 'sheet-close': sheet = null; render(); break;
+      case 'mark': cycleMark(id); break;
+      case 'mafia-pick': act('pick', { target: id }); break;
+      case 'mafia-confirm': act('confirm'); break;
+      case 'select': sel = id; render(); break;
+      case 'doctor-confirm': act('confirm', { target: sel }); break;
+      case 'detective-confirm': act('confirm', { target: sel }); break;
+      case 'detective-done': act('done'); break;
+      case 'vote': act('vote', { target: id }); break;
+      case 'ready-vote': act('ready-vote'); break;
+      default: break;
+    }
+  });
+
+  // ---------------------------------------------------------- start
+  async function boot() {
+    if (rejoinFromPath) {
+      form.room = normCode(rejoinFromPath[1]);
+      form.seat = normCode(rejoinFromPath[2]);
+      mode = 'rejoin';
+      render();
+      await doRejoin();
+      return;
+    }
+    if (roomFromPath) {
+      // A scanned QR code goes straight to the join form for that room.
+      form.room = normCode(roomFromPath[1]);
+      mode = 'join';
+    }
+    if (seat && (!form.room || form.room === seat.room)) {
+      connect();
+      render();
+      return;
+    }
+    render();
+    if (!form.room) {
+      // On a home network the server offers its one open room, so nobody types a code.
+      try {
+        const r = await fetch(BASE + '/api/lobby').then((x) => x.json());
+        if (r.room && !form.room) {
+          form.room = r.room;
+          openRoom = r.room;
+          const input = $('#roomInput');
+          if (input && document.activeElement !== input) input.value = r.room;
+          if (!seat && mode === 'home') render();
+        }
+      } catch {}
+    }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

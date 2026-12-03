@@ -1,0 +1,9 @@
+node_modules
+ios
+www
+store
+resources
+test
+docs
+scripts
+.mafia-state.json*

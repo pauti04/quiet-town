@@ -1,0 +1,25 @@
+{
+  "name": "mafia-night",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mafia party game for 6 to 12 players. Your computer hosts and narrates; everyone plays on their own phone.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/simulate.js",
+    "build:app": "node scripts/build-app.js",
+    "icons": "node scripts/make-icons.js",
+    "screenshots": "node scripts/screenshots.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@capacitor-community/keep-awake": "^8.0.1",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/status-bar": "^8.0.4"
+  }
+}

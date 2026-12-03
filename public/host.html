@@ -1,0 +1,1142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1324">
+<title>Quiet Town · Host</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="/app.css">
+<style>
+  .host-wrap {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-left: max(28px, env(safe-area-inset-left, 0px));
+    padding-right: max(28px, env(safe-area-inset-right, 0px));
+  }
+  .sky { padding-top: env(safe-area-inset-top, 0px); }
+  .sky-row { position: relative; display: flex; align-items: center; gap: 12px; padding-block: 16px; flex-wrap: wrap; }
+  .wordmark { font-family: var(--font-display); font-style: italic; font-weight: 600; font-size: 1.5rem; letter-spacing: -0.01em; white-space: nowrap; }
+  .phase-tag { padding-left: 14px; border-left: 1px solid var(--line); white-space: nowrap; }
+  .spacer { flex: 1; }
+  .room-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+  .room-chip b { color: var(--accent-text); font-size: 1rem; letter-spacing: 0.12em; }
+  @media (max-width: 720px) { .phase-tag, .room-chip { display: none; } }
+  #stage { padding-block: 20px 72px; }
+
+  .banner { margin: 0; padding: 10px 28px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-align: center; }
+  .banner.is-bad { background: var(--danger); color: var(--bg); }
+
+  .center { min-height: calc(100vh - 200px); display: flex; flex-direction: column; justify-content: center; gap: 26px; max-width: 66rem; }
+  .huge { font-size: clamp(3.2rem, 7.4vw, 7rem); }
+  .narration { font-size: clamp(2.6rem, 5.4vw, 5.4rem); animation: rise 0.7s ease both; }
+  .sub { font-size: clamp(1.15rem, 1.8vw, 1.5rem); color: var(--muted); margin: 0; max-width: 46ch; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  /* The step the host screen takes by itself: the button fills as it counts down. */
+  .btn.is-auto { position: relative; overflow: hidden; isolation: isolate; }
+  .btn.is-auto::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
+    transform-origin: left;
+    transform: scaleX(0);
+    animation: auto-fill var(--auto-ms) linear forwards;
+  }
+  @keyframes auto-fill { to { transform: scaleX(1); } }
+  .auto-note { color: var(--muted); font-size: 0.9375rem; }
+  .actions .btn-primary { min-width: 16rem; }
+  .actions kbd { margin-left: 4px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 0.8125rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Lobby */
+  .lobby { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; }
+  @media (max-width: 940px) { .lobby { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
+  .join { display: grid; gap: 18px; }
+  @media (min-width: 941px) { .join { position: sticky; top: 24px; } }
+  .join h1 { font-size: clamp(3rem, 6vw, 5.5rem); }
+  .qr-tile { width: min(100%, 300px); aspect-ratio: 1; padding: 6px; background: #ffffff; border-radius: 14px; }
+  .qr-tile svg { display: block; width: 100%; height: 100%; }
+  .room-big { margin: 0; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .room-big .code { font: 700 clamp(2.6rem, 5vw, 4rem)/1 var(--font-file); letter-spacing: 0.18em; color: var(--accent-text); }
+  .join-url { margin: 0; font: 700 1.125rem/1.3 var(--font-file); overflow-wrap: anywhere; }
+
+  .panel { display: grid; gap: 14px; padding-block: 22px; border-top: 1px solid var(--line); }
+  .panel:first-child { border-top: 0; padding-top: 0; }
+  .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .panel-head h2 { font-size: 2rem; }
+  .count { font: 700 1rem var(--font-file); color: var(--muted); }
+
+  /* Two columns only when a seat still has room for the name and its buttons. */
+  .seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 8px; }
+  .seats li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 7px 6px 7px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); animation: enter 0.35s ease both; }
+  .seats .name { flex: 1; min-width: 0; font-size: 1.125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .seats .empty { grid-column: 1 / -1; justify-content: center; color: var(--muted); border-style: dashed; background: transparent; padding: 14px; }
+  .kick { border: 0; background: transparent; color: var(--muted); font-size: 0.875rem; padding: 8px 10px; border-radius: 8px; }
+  .kick:hover { color: var(--danger); }
+  .online { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .online.on { background: #4fb486; }
+  .seats li.is-bot { border-style: dashed; }
+  .seats .name small { display: block; font: 700 0.625rem/1.4 var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .practice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .practice .hint { flex-basis: 100%; color: var(--muted); font-size: 0.875rem; }
+  .blocked { display: grid; gap: 6px; }
+  .blocked ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .blocked li { display: inline-flex; align-items: center; gap: 2px; padding-left: 12px; border: 1px dashed var(--line); border-radius: 999px; font-weight: 600; }
+
+  .group-label { margin: 6px 0 0; font: 700 0.75rem var(--font-file); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+  .setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; padding-block: 9px; border-bottom: 1px dashed var(--line); }
+  .setting b { font-weight: 600; }
+  .setting small { display: block; color: var(--muted); font-size: 0.875rem; }
+  .mix { margin: 0; font-size: 1.0625rem; }
+
+  /* The town: everyone at the table */
+  .town { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 10px; }
+  .tile { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); transition: border-color 0.3s ease, background 0.3s ease; }
+  .tile-text { display: grid; min-width: 0; }
+  .tile-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile-sub { font: 700 0.6875rem var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .tile.is-out { background: transparent; }
+  .tile.is-out .tile-name { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
+  .tile.is-marked { border-color: var(--accent); }
+  .tile .badge { position: absolute; top: -8px; right: 8px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 700 0.625rem/1.6 var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; animation: pop 0.25s ease both; }
+  .town.is-small { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); }
+  .town.is-small .tile { padding: 6px 8px; border-color: transparent; background: transparent; }
+
+  /* Night step track: the real calling order */
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; counter-reset: step; }
+  .steps li { counter-increment: step; display: inline-flex; align-items: center; gap: 10px; padding: 10px 18px 10px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 1.0625rem; transition: all 0.4s ease; }
+  .steps li::before { content: counter(step); display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); font: 700 0.8125rem var(--font-file); }
+  .steps li.now { color: var(--fg); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent); }
+  .steps li.now::before { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .steps li.done { color: var(--fg); }
+  .steps li.done::before { content: '\2713'; border-color: var(--accent); color: var(--accent-text); }
+  .skip-note { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 0.9375rem; }
+
+  /* Morning */
+  .sunrise { position: relative; width: 220px; height: 110px; overflow: hidden; }
+  .sunrise .sun { position: absolute; left: 50%; bottom: 0; width: 150px; height: 150px; margin-left: -75px; border-radius: 50%; background: var(--orb); box-shadow: 0 0 80px 20px color-mix(in srgb, var(--orb) 40%, transparent); transform: translateY(100%); animation: sunrise 5s cubic-bezier(.2, .7, .2, 1) forwards; }
+  .sunrise .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); }
+  @keyframes sunrise { to { transform: translateY(38%); } }
+  .victim { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; animation: rise 0.8s ease both; }
+  .victim .av { animation: fade-out 2.4s ease 0.6s both; }
+  @keyframes fade-out { from { filter: none; opacity: 1; } to { filter: grayscale(1); opacity: 0.5; } }
+
+  /* Day */
+  .clock { margin: 0; font: 700 clamp(5rem, 14vw, 11rem)/0.9 var(--font-file); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .clock.is-low { color: var(--danger); }
+
+  /* Verdict tally */
+  .tally { display: grid; gap: 14px; max-width: 50rem; }
+  .tally-row { display: grid; grid-template-columns: auto 8rem minmax(0, 1fr) 2.5rem; align-items: center; gap: 12px; }
+  .tally-row .who { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; animation: grow 1s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i) * 0.5s + 0.3s); }
+  .tally-row.is-out .bar i { background: var(--danger); }
+  .tally-row .n { font: 700 1.125rem var(--font-file); text-align: right; animation: enter 0.3s ease both; animation-delay: calc(var(--i) * 0.5s + 1s); }
+  .tally-row .voters { grid-column: 3 / -1; margin-top: -8px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; color: var(--muted); font-size: 0.8125rem; }
+  .tally-row .voters .av { --av: 22px; }
+  @keyframes grow { from { width: 0; } }
+  /* Once the result is read out the bars stay put instead of growing again. */
+  .tally.is-final .bar i, .tally.is-final .n { animation: none; }
+
+  /* Game over */
+  .over { display: grid; gap: 44px; }
+  .over-head { display: grid; gap: 18px; padding-top: 24px; }
+  .section-title { font-size: 1.75rem; margin-bottom: 14px; }
+  .awards { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 12px; }
+  .award { display: grid; gap: 6px; padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); animation: enter 0.5s ease both; }
+  .award .what { font: 700 0.75rem var(--font-file); letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-text); }
+  .award .who { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-style: italic; font-size: 1.6rem; font-weight: 600; }
+  .award .why { color: var(--muted); font-size: 0.9375rem; }
+  .cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 10px; }
+  .cast-card { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  .cast-card .info { display: grid; gap: 2px; min-width: 0; }
+  .cast-card .nm { font-family: var(--font-display); font-style: italic; font-size: 1.35rem; font-weight: 600; line-height: 1.1; }
+  .cast-card .rl { font: 700 0.75rem var(--font-file); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .cast-card .st { font-size: 0.8125rem; color: var(--muted); }
+  .cast-card.won { border-color: var(--accent); }
+  .cast-card.won .rl { color: var(--accent-text); }
+  .timeline { list-style: none; margin: 0; padding: 0; display: grid; max-width: 54rem; }
+  .timeline li { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 16px; padding-block: 12px; border-top: 1px solid var(--line); }
+  .timeline .when { font: 700 0.8125rem var(--font-file); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+  .timeline p { margin: 0; }
+  .scores { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 34rem; }
+  .scores li { display: grid; grid-template-columns: 2rem auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .scores .rank { font: 700 0.875rem var(--font-file); color: var(--muted); }
+  .scores .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scores .rec { font: 700 0.9375rem var(--font-file); }
+
+  /* Dialog contents */
+  .modal-card h2 { font-size: 1.75rem; }
+  .modal-card.is-wide { width: min(100%, 44rem); }
+  .rejoin-code { margin: 0; font: 700 3rem/1 var(--font-file); letter-spacing: 0.2em; color: var(--accent-text); }
+  .modal-card .qr-tile { width: min(100%, 240px); }
+  .field-row { display: grid; gap: 6px; }
+  .field-row select, .field-row input[type='range'] { width: 100%; }
+  .field-row input[type='range'] { accent-color: var(--accent); }
+  .field-row select { min-height: 44px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+  .shortcuts { margin: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: 0.875rem; }
+  .shortcuts span { display: inline-flex; gap: 6px; align-items: center; }
+  .footer-keys { padding-block: 0 24px; }
+
+  /* Hosting from a phone or small tablet */
+  @media (hover: none), (max-width: 720px) { .footer-keys { display: none; } }
+  @media (max-width: 720px) {
+    .host-wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+    .sky-row { gap: 8px; padding-block: 12px; }
+    .wordmark { font-size: 1.25rem; }
+    .sky-row .btn-small { min-height: 34px; padding: 0 12px; font-size: 0.875rem; }
+    #stage { padding-block: 12px 48px; }
+    .center { min-height: calc(100vh - 160px); gap: 20px; }
+    .tally-row { grid-template-columns: auto minmax(0, 5.5rem) minmax(0, 1fr) 1.75rem; gap: 8px; }
+    .timeline li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    .steps li { padding: 8px 14px 8px 10px; font-size: 1rem; }
+  }
+
+  /* A phone-width header keeps to one row: the moon stands in for the name. */
+  .sky-row .short { display: none; }
+  @media (max-width: 640px) {
+    .sky-row .long { display: none; }
+    .sky-row .short { display: inline; }
+  }
+  @media (max-width: 480px) { .sky-row .wordmark { display: none; } }
+
+  .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%) translateY(20px); max-width: calc(100% - 48px); padding: 12px 18px; border-radius: 10px; background: var(--fg); color: var(--bg); font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; z-index: 60; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+</style>
+</head>
+<body>
+<header class="sky">
+  <div class="host-wrap sky-row">
+    <span class="orb" aria-hidden="true"></span>
+    <span class="wordmark">Quiet Town</span>
+    <span class="eyebrow phase-tag" id="phaseTag">Lobby</span>
+    <a class="btn btn-quiet btn-small" id="homeBtn" href="/" hidden>Home</a>
+    <span class="spacer"></span>
+    <span class="room-chip" id="roomChip" hidden>Room <b class="file" id="roomCode"></b></span>
+    <button class="btn btn-quiet btn-small" type="button" data-act="repeat" id="repeatBtn"><span class="long">Say it again</span><span class="short">Repeat</span></button>
+    <button class="btn btn-quiet btn-small" type="button" data-act="rules-open"><span class="long">How to play</span><span class="short">Rules</span></button>
+    <button class="btn btn-quiet btn-small" type="button" data-act="sound-open">Sound</button>
+    <button class="btn btn-quiet btn-small" type="button" data-act="end-open" id="endBtn" hidden><span class="long">End game</span><span class="short">End</span></button>
+  </div>
+</header>
+<p class="banner" id="activateBanner" hidden>Click anywhere on this screen so the narrator can speak.</p>
+<p class="banner is-bad" id="connBanner" hidden>Lost the connection to the game server. Check that it is still running.</p>
+<main class="host-wrap" id="stage" aria-live="polite"></main>
+<div class="host-wrap footer-keys"><p class="shortcuts"><span><kbd>Space</kbd> next step</span><span><kbd>R</kbd> say it again</span><span><kbd>M</kbd> narrator on or off</span><span><kbd>S</kbd> sound settings</span><span><kbd>H</kbd> how to play</span></p></div>
+<div class="modal" id="modal" hidden><div class="modal-card" id="modalCard" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/config.js"></script>
+<script src="/shared.js"></script>
+<script src="/qr.js"></script>
+<script>
+(() => {
+  const { BASE, esc, ROLES, rolePhrase, wonGame, avatar, patch, post, stream, store, mmss, rulesHTML } = Mafia;
+  // Inside the apps the pages are files, so the home screen is index.html.
+  document.getElementById('homeBtn').href = BASE ? 'index.html' : '/';
+  const $ = (s) => document.querySelector(s);
+  const STEP_LABEL = { mafia: 'Mafia', doctor: 'Doctor', detective: 'Detective' };
+  const TIMER_OPTIONS = [[0, 'Off'], [120, '2 min'], [180, '3 min'], [300, '5 min'], [420, '7 min']];
+  const PREFERRED_VOICES = ['Daniel', 'Google UK English Male', 'Arthur', 'Alex', 'Samantha', 'Google US English'];
+
+  let V = null;
+  let lastKey = '';
+  let lastPhase = '';
+  let spokenId = null;
+  let creds = store.get('mafia-host', null);
+  let modal = null; // { type: 'rejoin', id } | { type: 'sound' } | { type: 'end' }
+  let lastTick = null;
+  const prefs = Object.assign({ voice: true, voiceName: '', rate: 0.95, ambient: true, fx: true }, store.get('mafia-host-prefs', {}));
+  const savePrefs = () => store.set('mafia-host-prefs', prefs);
+
+  // ---------------------------------------------------------- sound effects and night ambience
+  // Everything is synthesised, so the app ships no audio files.
+  const Sound = (() => {
+    let ctx = null;
+    let master = null;
+    let amb = null;
+    function ensure() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        // On iPhone and iPad, play the narrator like a media app, so the silent
+        // switch does not mute the whole game (Safari 16.4 and later, and the app).
+        try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+        ctx = new AC();
+        master = ctx.createGain();
+        master.gain.value = 0.8;
+        master.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+    function tone(f, t, dur, o = {}) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = o.type || 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(o.gain || 0.2, t + (o.attack || 0.01));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t);
+      osc.stop(t + dur + 0.05);
+    }
+    function bell(f, t, gain = 0.15, dur = 2) {
+      tone(f, t, dur, { gain });
+      tone(f * 2.76, t, dur * 0.5, { gain: gain * 0.3 });
+      tone(f * 5.4, t, dur * 0.25, { gain: gain * 0.1 });
+    }
+    function thud(t, gain = 0.4) { tone(120, t, 0.5, { gain, to: 45, attack: 0.005 }); }
+    const CUES = {
+      deal: (t) => [0, 0.09, 0.18, 0.27].forEach((d, i) => tone(1900 - i * 180, t + d, 0.06, { type: 'triangle', gain: 0.05 })),
+      night: (t) => { bell(196, t, 0.14, 3.2); bell(147, t + 0.6, 0.12, 3.6); },
+      wake: (t) => bell(587, t, 0.1, 1.8),
+      sleep: (t) => bell(440, t, 0.07, 1.4),
+      dawn: (t) => [392, 494, 587, 784].forEach((f, i) => bell(f, t + i * 0.22, 0.07, 2.4)),
+      death: (t) => { thud(t, 0.5); tone(98, t, 2.6, { gain: 0.12, to: 65 }); tone(146.8, t + 0.05, 2.4, { gain: 0.06, to: 98 }); },
+      save: (t) => [523, 659, 784, 1047].forEach((f, i) => bell(f, t + i * 0.11, 0.07, 1.6)),
+      quiet: (t) => bell(523, t, 0.07, 1.8),
+      day: (t) => { bell(659, t, 0.06, 1.2); bell(880, t + 0.15, 0.05, 1.2); },
+      timeup: (t) => { bell(880, t, 0.1, 1.2); bell(880, t + 0.35, 0.1, 1.2); },
+      vote: (t) => { tone(330, t, 0.18, { type: 'square', gain: 0.04 }); tone(392, t + 0.22, 0.22, { type: 'square', gain: 0.04 }); },
+      count: (t) => { for (let i = 0; i < 7; i++) { thud(t + i * 0.55, 0.28); thud(t + i * 0.55 + 0.17, 0.16); } },
+      win: (t) => { [262, 330, 392, 523].forEach((f) => bell(f, t, 0.06, 3.4)); [523, 659, 784].forEach((f, i) => bell(f, t + 0.5 + i * 0.12, 0.05, 2.4)); },
+      tick: (t) => tone(1400, t, 0.04, { type: 'square', gain: 0.025 }),
+    };
+    function cue(name) {
+      if (!prefs.fx || !CUES[name]) return;
+      const c = ensure();
+      if (!c || c.state !== 'running') return;
+      CUES[name](c.currentTime + 0.03);
+    }
+    // A low drone and two crickets while the town sleeps.
+    function ambientOn() {
+      if (!prefs.ambient || amb) return;
+      const c = ensure();
+      if (!c || c.state !== 'running') return;
+      const out = c.createGain();
+      out.gain.value = 0.0001;
+      out.connect(master);
+      const nodes = [];
+      [55, 82.5, 110].forEach((f, i) => {
+        const o = c.createOscillator();
+        o.frequency.value = f;
+        o.detune.value = (i - 1) * 7;
+        const g = c.createGain();
+        g.gain.value = 0.05 / (i + 1);
+        o.connect(g);
+        g.connect(out);
+        o.start();
+        nodes.push(o);
+      });
+      const len = c.sampleRate * 2;
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const noise = c.createBufferSource();
+      noise.buffer = buf;
+      noise.loop = true;
+      noise.start();
+      nodes.push(noise);
+      const crickets = [4300, 5200].map((freq) => {
+        const bp = c.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = freq;
+        bp.Q.value = 20;
+        const g = c.createGain();
+        g.gain.value = 0;
+        noise.connect(bp);
+        bp.connect(g);
+        g.connect(out);
+        return g;
+      });
+      const timer = setInterval(() => {
+        const t = c.currentTime + 0.05;
+        crickets.forEach((g, k) => {
+          if (Math.random() > 0.55) return;
+          const pulses = 3 + Math.floor(Math.random() * 3);
+          const off = k * 0.37 + Math.random() * 0.3;
+          for (let i = 0; i < pulses; i++) {
+            const s = t + off + i * 0.055;
+            g.gain.setValueAtTime(0, s);
+            g.gain.linearRampToValueAtTime(0.9, s + 0.012);
+            g.gain.linearRampToValueAtTime(0, s + 0.04);
+          }
+        });
+      }, 1100);
+      out.gain.exponentialRampToValueAtTime(0.5, c.currentTime + 3);
+      amb = { out, nodes, timer };
+    }
+    function ambientOff() {
+      if (!amb) return;
+      const a = amb;
+      amb = null;
+      clearInterval(a.timer);
+      const t = ctx.currentTime;
+      a.out.gain.cancelScheduledValues(t);
+      a.out.gain.setValueAtTime(Math.max(a.out.gain.value, 0.0001), t);
+      a.out.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+      setTimeout(() => {
+        a.nodes.forEach((n) => { try { n.stop(); } catch {} });
+        a.out.disconnect();
+      }, 2800);
+    }
+    function duck(on) {
+      if (!amb) return;
+      const t = ctx.currentTime;
+      amb.out.gain.cancelScheduledValues(t);
+      amb.out.gain.setTargetAtTime(on ? 0.15 : 0.5, t, 0.3);
+    }
+    return { cue, ambientOn, ambientOff, duck, unlock: ensure };
+  })();
+
+  function syncAmbient() {
+    if (V && V.phase === 'night' && prefs.ambient) Sound.ambientOn();
+    else Sound.ambientOff();
+  }
+
+  // ---------------------------------------------------------- narrator voice
+  const englishVoices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices().filter((v) => /^en([-_]|$)/i.test(v.lang)) : []);
+  function chosenVoice() {
+    const all = englishVoices();
+    return all.find((v) => v.name === prefs.voiceName) ||
+      PREFERRED_VOICES.map((n) => all.find((v) => v.name.includes(n))).find(Boolean) ||
+      all.find((v) => v.localService) || all[0] || null;
+  }
+  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { if (modal && modal.type === 'sound') renderModal(); };
+  function speak(text) {
+    if (!prefs.voice || !text || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = chosenVoice();
+    if (v) u.voice = v;
+    u.rate = prefs.rate;
+    u.pitch = 0.9;
+    u.onstart = () => Sound.duck(true);
+    u.onend = u.onerror = () => Sound.duck(false);
+    speechSynthesis.speak(u);
+  }
+  // Let a sound cue land before the narrator starts talking.
+  const CUE_LEAD = { death: 1000, dawn: 900, night: 1000, win: 700, count: 200, save: 500 };
+  let speakTimer = null;
+  function announce(a) {
+    Sound.cue(a.cue);
+    clearTimeout(speakTimer);
+    speakTimer = setTimeout(() => speak(a.text), CUE_LEAD[a.cue] ?? 300);
+  }
+  function onAnnounce(a) {
+    if (!a) return;
+    if (spokenId === null) { spokenId = a.id; return; } // do not replay old lines after a reload
+    if (a.id > spokenId) {
+      spokenId = a.id;
+      announce(a);
+    }
+  }
+  function paintActivation() {
+    const needsClick = navigator.userActivation && !navigator.userActivation.hasBeenActive;
+    $('#activateBanner').hidden = !needsClick || !(prefs.voice || prefs.fx || prefs.ambient);
+  }
+  document.addEventListener('pointerdown', () => {
+    Sound.unlock();
+    setTimeout(() => { paintActivation(); syncAmbient(); }, 0);
+  }, { capture: true });
+
+  // ---------------------------------------------------------- server
+  async function ensureRoom() {
+    const fresh = new URLSearchParams(location.search).has('new');
+    if (creds && !fresh) {
+      const r = await post('/api/host', { room: creds.room, key: creds.key, type: 'hello' });
+      if (r.ok) return;
+    }
+    const r = await post('/api/rooms', {});
+    if (r.error) throw new Error(r.error);
+    creds = { room: r.room, key: r.key };
+    store.set('mafia-host', creds);
+    if (fresh) history.replaceState(null, '', location.pathname);
+  }
+
+  let conn = null;
+  let recheckTimer = null;
+  async function connect() {
+    try {
+      await ensureRoom();
+    } catch (e) {
+      $('#connBanner').hidden = false;
+      $('#connBanner').textContent = e && e.message ? e.message : 'Cannot reach the game server. Retrying...';
+      setTimeout(connect, 3000);
+      return;
+    }
+    if (conn) conn.stop();
+    conn = stream(() => `/events/host?room=${creds.room}&key=${creds.key}`, {
+      onMessage(data) {
+        V = JSON.parse(data);
+        onAnnounce(V.announce);
+        render();
+      },
+      onState(ok) {
+        $('#connBanner').hidden = ok;
+        if (!ok) {
+          // If the server forgot the room (a restart with no saved games), make a new one.
+          clearTimeout(recheckTimer);
+          recheckTimer = setTimeout(async () => {
+            try {
+              const r = await post('/api/host', { room: creds.room, key: creds.key, type: 'hello' });
+              if (r.noRoom) { creds = null; store.set('mafia-host', null); connect(); }
+            } catch {}
+          }, 1500);
+        }
+      },
+    });
+  }
+
+  // A hosted server on a free plan goes to sleep after a quiet spell, and the
+  // live updates it sends out do not count as activity. Check in every few
+  // minutes while this screen is open, so it stays awake for the whole game.
+  setInterval(() => { fetch(`${BASE}/healthz`, { cache: 'no-store' }).catch(() => {}); }, 4 * 60 * 1000);
+
+  async function host(type, extra) {
+    try {
+      const d = await post('/api/host', { room: creds.room, key: creds.key, type, ...extra });
+      if (d.error) toast(d.error);
+      return d;
+    } catch {
+      toast('Could not reach the game server.');
+      return {};
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const t = document.createElement('textarea');
+      t.value = text;
+      t.style.position = 'fixed';
+      t.style.opacity = '0';
+      document.body.appendChild(t);
+      t.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch {}
+      t.remove();
+      return ok;
+    }
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  // ---------------------------------------------------------- helpers
+  const P = (id) => V.players.find((p) => p.id === id);
+  const nm = (id) => (P(id) ? esc(P(id).name) : 'someone');
+  const alive = () => V.players.filter((p) => p.alive);
+  const inGame = () => !['lobby', 'over'].includes(V.phase);
+  function sky() {
+    if (['morning', 'day', 'vote', 'verdict'].includes(V.phase)) return 'day';
+    if (V.phase === 'over') return V.winner === 'mafia' ? 'night' : 'day';
+    return 'night';
+  }
+  function phaseTag() {
+    switch (V.phase) {
+      case 'lobby': return 'Lobby';
+      case 'roles': return 'Roles dealt';
+      case 'night': return `Night ${V.round}`;
+      case 'morning': return `Morning, day ${V.round}`;
+      case 'day': return `Day ${V.round}`;
+      case 'vote': return `Day ${V.round} vote`;
+      case 'verdict': return `Day ${V.round} verdict`;
+      case 'over': return 'Game over';
+      default: return '';
+    }
+  }
+  function outLabel(p) {
+    if (!p.out) return '';
+    return p.out.how === 'night' ? `Killed, night ${p.out.round}` : `Voted out, day ${p.out.round}`;
+  }
+  const kbd = (k) => `<kbd>${k}</kbd>`;
+  // QR codes are drawn on this device (qr.js), so a game needs no internet connection.
+  const qrCache = new Map();
+  function qrSVG(text, label) {
+    const key = text + '|' + label;
+    if (!qrCache.has(key)) qrCache.set(key, MafiaQR.svg(text, { label, quiet: 3 }));
+    return qrCache.get(key);
+  }
+
+  // Everyone at the table, with what matters right now.
+  function townHTML(mode, small) {
+    const voted = new Set(V.voted || []);
+    return `<ul class="town ${small ? 'is-small' : ''}">${V.players.map((p) => {
+      const out = !p.alive;
+      let badge = '';
+      if (mode === 'ready' && p.ready) badge = 'Ready';
+      if (mode === 'vote' && p.alive && voted.has(p.id)) badge = 'Voted';
+      if (mode === 'day' && p.alive && V.day && (V.day.ready || []).includes(p.id)) badge = 'Ready';
+      const sub = p.role ? ROLES[p.role].name : out ? outLabel(p) : p.bot ? 'Practice' : '';
+      const avClass = out ? 'is-out' : mode === 'night' ? 'is-asleep' : '';
+      return `<li class="tile ${out ? 'is-out' : ''} ${badge ? 'is-marked' : ''}">
+        ${avatar(p, small ? 34 : 44, avClass)}
+        <span class="tile-text"><span class="tile-name">${esc(p.name)}</span>${sub ? `<span class="tile-sub">${esc(sub)}</span>` : ''}${!p.online ? `<button type="button" class="link" data-act="rejoin" data-id="${p.id}">Offline. Rejoin</button>` : p.bot && p.alive && (V.phase === 'roles' || V.phase === 'day') ? `<button type="button" class="link" data-act="rejoin" data-id="${p.id}">Take over</button>` : ''}</span>
+        ${badge ? `<span class="badge">${badge}</span>` : ''}
+      </li>`;
+    }).join('')}</ul>`;
+  }
+
+  // The main button of a step. When the server is about to take that step by
+  // itself, the button fills up as it counts down, with Hold beside it.
+  const autoTotals = {};
+  function stepButton(act, label) {
+    const a = V.auto && V.auto.act === act ? V.auto : null;
+    if (!a) return `<button type="button" class="btn btn-primary" data-act="${act}">${label}</button>`;
+    if (!(a.key in autoTotals)) autoTotals[a.key] = a.in;
+    return `<button type="button" class="btn btn-primary is-auto" data-act="${act}" style="--auto-ms:${autoTotals[a.key]}ms">${label}</button>
+      <button type="button" class="btn btn-quiet" data-act="hold">Hold</button>`;
+  }
+
+  // ---------------------------------------------------------- views
+  function vLobby() {
+    const n = V.players.length;
+    const s = V.settings;
+    const need = Math.max(0, V.minPlayers - n);
+    const mix = V.roleList || {};
+    const order = ['godfather', 'mafia', 'doctor', 'detective', 'jester', 'villager'];
+    const mixText = order.filter((r) => mix[r]).map((r) => `${mix[r] > 1 ? mix[r] + ' ' : ''}${ROLES[r].name}${mix[r] > 1 && r === 'villager' ? 's' : ''}`).join(', ');
+    const mafiaOpts = [[0, `Auto (${V.recommendedMafia})`]];
+    for (let i = 1; i <= Math.min(4, V.maxMafia); i++) mafiaOpts.push([i, String(i)]);
+    const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, label]) =>
+      `<button type="button" data-act="set" data-key="${key}" data-val="${v}" aria-pressed="${s[key] === v}">${label}</button>`).join('')}</div>`;
+    const sw = (key, label) => `<button type="button" class="switch" role="switch" aria-checked="${!!s[key]}" data-act="toggle" data-key="${key}" aria-label="${esc(label)}"></button>`;
+    const row = (title, hint, control) => `<div class="setting"><div><b>${title}</b><small>${hint}</small></div>${control}</div>`;
+    const scores = V.scores || [];
+
+    return `
+    <section class="lobby">
+      <div class="join">
+        <p class="eyebrow">Join on your phone</p>
+        <h1 class="display">Scan to join.</h1>
+        <div class="qr-tile">${qrSVG(V.join.url, 'QR code for the join link')}</div>
+        <p class="room-big"><span class="eyebrow">Room code</span><span class="code">${esc(V.room)}</span></p>
+        <p class="join-url">${esc(V.join.host)}</p>
+        <div class="actions">
+          <button type="button" class="btn btn-quiet btn-small" data-act="copy-link">Copy link</button>
+          ${navigator.share ? '<button type="button" class="btn btn-quiet btn-small" data-act="share-link">Share</button>' : ''}
+        </div>
+        <p class="lede">Scan with the phone camera, or open the address and enter the room code.</p>
+      </div>
+      <div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="title">Players</h2><span class="count">${n} of ${V.maxPlayers}</span></div>
+          <ul class="seats">
+            ${V.players.map((p) => `
+              <li class="${p.bot ? 'is-bot' : ''}">${avatar(p, 40)}${p.bot ? '' : `<span class="online ${p.online ? 'on' : ''}" title="${p.online ? 'Connected' : 'Phone not connected'}"></span>`}<span class="name">${esc(p.name)}${p.bot ? '<small>Practice</small>' : ''}</span>${!p.online ? `<button type="button" class="kick" data-act="rejoin" data-id="${p.id}">Rejoin</button>` : ''}<button type="button" class="kick" data-act="${p.bot ? 'kick' : 'remove-open'}" data-id="${p.id}">Remove</button></li>`).join('')}
+            ${n === 0 ? '<li class="empty">Waiting for the first player to join</li>' : ''}
+          </ul>
+          <div class="practice">
+            <button type="button" class="btn btn-quiet btn-small" data-act="add-bot" ${n >= V.maxPlayers ? 'disabled' : ''}>Add a practice player</button>
+            ${need ? `<button type="button" class="btn btn-quiet btn-small" data-act="fill-bots">Fill to ${V.minPlayers} with practice players</button>` : ''}
+            <span class="hint">Practice players play on their own. Use them to learn the game, test the setup, or fill a seat. Someone who arrives late can take one over.</span>
+          </div>
+          ${V.blocked && V.blocked.length ? `
+          <div class="blocked">
+            <span class="group-label">Blocked names</span>
+            <ul>${V.blocked.map((nm) => `<li><span>${esc(nm)}</span><button type="button" class="kick" data-act="unblock" data-name="${esc(nm)}">Allow again</button></li>`).join('')}</ul>
+          </div>` : ''}
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2 class="title">This game</h2></div>
+          <p class="mix">${n ? esc(mixText) : 'The role mix appears once players join.'}</p>
+          <div>
+            <p class="group-label">Roles</p>
+            ${row('Mafia', 'Auto picks 1 for 6 players, 2 for 7 to 9, and 3 for 10 or more.', seg('mafia', mafiaOpts))}
+            ${row('Godfather', 'Leads the Mafia and breaks their ties. The Detective sees them as innocent. Good with 9 or more.', sw('godfather', 'Godfather'))}
+            ${row('Doctor', 'Saves one player each night.', sw('doctor', 'Doctor'))}
+            ${row('Detective', 'Learns if one player is Mafia each night.', sw('detective', 'Detective'))}
+            ${row('Jester', 'Wins alone if the town votes them out.', sw('jester', 'Jester'))}
+            <p class="group-label">Rules</p>
+            ${row('Reveal roles when someone is out', 'Off keeps everyone guessing until the end.', sw('reveal', 'Reveal roles'))}
+            ${row('Announce Doctor saves', 'The narrator says when the Doctor saved someone.', sw('saves', 'Announce saves'))}
+            ${row('Show who voted for whom', 'Shown on this screen after each vote.', sw('openVotes', 'Open votes'))}
+            ${row('Players who are out see every role', 'More fun for them, if they can keep a straight face.', sw('ghosts', 'Ghost view'))}
+            ${row('Move on by itself', 'After each reveal this screen counts down and carries on, so the host can play from their seat. Hold stops it for that step.', sw('auto', 'Move on by itself'))}
+            ${row('Discussion timer', 'Counts down on this screen each day.', seg('timer', TIMER_OPTIONS))}
+          </div>
+        </div>
+        ${scores.length ? `
+        <div class="panel">
+          <div class="panel-head"><h2 class="title">Scores</h2><button type="button" class="kick" data-act="reset-scores">Reset</button></div>
+          ${scoresHTML(scores)}
+        </div>` : ''}
+        <div class="panel">
+          <div class="actions">
+            <button type="button" class="btn btn-primary" data-act="start" ${need ? 'disabled' : ''}>Deal roles</button>
+            <span class="lede">${need ? `Waiting for ${need} more player${need > 1 ? 's' : ''}. You need ${V.minPlayers} to ${V.maxPlayers}.` : `Everyone in? Press ${kbd('Space')} or Deal roles.`}</span>
+          </div>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  function scoresHTML(scores) {
+    return `<ol class="scores">${scores.map((r, i) => {
+      const p = V.players.find((q) => q.name.toLowerCase() === r.name.toLowerCase()) || { id: 12, name: r.name };
+      return `<li><span class="rank">${i + 1}</span>${avatar(p, 28)}<span class="nm">${esc(r.name)}</span><span class="rec">${r.wins} of ${r.games} won</span></li>`;
+    }).join('')}</ol>`;
+  }
+
+  function vRoles() {
+    const ready = V.players.filter((p) => p.ready).length;
+    const all = ready === V.players.length;
+    return `
+    <section class="center">
+      <p class="eyebrow">Roles dealt</p>
+      <h1 class="display huge">Check your phone.</h1>
+      <p class="sub">Tap the card to see your role, keep it to yourself, then tap I'm ready. ${ready} of ${V.players.length} ready.</p>
+      ${townHTML('ready')}
+      <div class="actions">
+        ${stepButton('begin-night', all ? 'Start night 1' : 'Start night 1 anyway')}
+      </div>
+    </section>`;
+  }
+
+  function vNight() {
+    const steps = V.nightSteps || [];
+    const done = V.nightDone || [];
+    const showSkip = steps.includes(V.nightStep) && (V.stepAge || 0) > 45000;
+    return `
+    <section class="center">
+      <p class="eyebrow">Night ${V.round}</p>
+      <h1 class="display narration" data-line="${V.announce.id}">${esc(V.announce.text)}</h1>
+      <ol class="steps" aria-label="Night order">
+        ${steps.map((s) => `<li class="${done.includes(s) ? 'done' : s === V.nightStep ? 'now' : ''}">${STEP_LABEL[s]}</li>`).join('')}
+      </ol>
+      <div class="skip-note" ${showSkip ? '' : 'hidden'}>
+        <span>Taking a while? If a phone dropped out, move on without that pick.</span>
+        <button type="button" class="btn btn-quiet btn-small" data-act="skip-step">Skip this step</button>
+      </div>
+      ${townHTML('night', true)}
+    </section>`;
+  }
+
+  function vMorning() {
+    const m = V.morning || {};
+    if (!m.revealed) {
+      return `
+      <section class="center">
+        <div class="sunrise" aria-hidden="true"><span class="sun"></span><span class="horizon"></span></div>
+        <p class="eyebrow">Morning, day ${V.round}</p>
+        <h1 class="display huge">Dawn.</h1>
+        <p class="sub" data-line="${V.announce.id}">${esc(V.announce.text)}</p>
+      </section>`;
+    }
+    const v = m.killed != null ? P(m.killed) : null;
+    let head;
+    if (v) {
+      head = `
+        <div class="victim">${avatar(v, 120)}<div>
+          <h1 class="display huge">${esc(v.name)}</h1>
+          <p class="sub">was killed in the night.${v.role ? ` ${esc(v.name)} was ${rolePhrase(v.role)}.` : ' Their role stays secret.'}</p>
+        </div></div>`;
+    } else if (m.saved) {
+      head = '<h1 class="display huge">Saved.</h1><p class="sub">The Mafia struck, but the Doctor got there first. Nobody died.</p>';
+    } else {
+      head = '<h1 class="display huge">Everyone woke up.</h1><p class="sub">Nobody died last night.</p>';
+    }
+    return `
+    <section class="center">
+      <p class="eyebrow">Morning, day ${V.round}</p>
+      ${head}
+      ${townHTML('plain')}
+      <div class="actions">
+        ${stepButton('start-day', V.winner ? 'See who won' : 'Start the discussion')}
+      </div>
+    </section>`;
+  }
+
+  function vDay() {
+    const d = V.day;
+    const timed = d && d.total > 0;
+    const people = alive().filter((p) => !p.bot).length;
+    const ready = (d && d.ready ? d.ready : []).length;
+    return `
+    <section class="center">
+      <p class="eyebrow">Day ${V.round}, ${alive().length} still in</p>
+      <h1 class="display huge">Talk it over.</h1>
+      ${timed ? `
+        <p class="clock ${d.left <= 10 && (d.running || d.over) ? 'is-low' : ''}" id="clock">${mmss(d.left)}</p>
+        <div class="actions">
+          <button type="button" class="btn btn-quiet btn-small" data-act="timer" data-op="toggle">${d.running ? 'Pause' : d.left > 0 ? 'Resume' : 'Restart'}</button>
+          <button type="button" class="btn btn-quiet btn-small" data-act="timer" data-op="add">Add a minute</button>
+        </div>` : '<p class="sub">Share what you know, accuse, defend.</p>'}
+      ${people ? `<p class="sub">The vote opens when everyone taps Ready to vote on their phone. ${ready} of ${people} ready.</p>` : ''}
+      ${townHTML('day')}
+      <div class="actions">
+        ${stepButton('start-vote', 'Start the vote')}
+      </div>
+    </section>`;
+  }
+
+  function vVote() {
+    const voted = new Set(V.voted || []);
+    const list = alive();
+    return `
+    <section class="center">
+      <p class="eyebrow">Day ${V.round} vote</p>
+      <h1 class="display huge">Vote on your phone.</h1>
+      <p class="sub">Most votes is out. A tie, or more skips than votes, means nobody leaves. ${voted.size} of ${list.length} have voted.</p>
+      ${townHTML('vote')}
+      <div class="actions">
+        <button type="button" class="btn btn-quiet" data-act="close-vote">Close the vote now</button>
+      </div>
+    </section>`;
+  }
+
+  function vVerdict() {
+    const vd = V.verdict || {};
+    const ballots = V.ballots || {};
+    const votersFor = (target) => Object.entries(ballots).filter(([, t]) => t === target).map(([by]) => P(Number(by))).filter(Boolean);
+    const rows = Object.entries(vd.tally || {}).map(([id, n]) => [Number(id), n]).sort((a, b) => b[1] - a[1]);
+    const max = Math.max(1, ...rows.map((r) => r[1]), vd.skips || 0);
+    let i = 0;
+    const row = (p, label, n, voters, isOut) => `
+      <div class="tally-row ${isOut ? 'is-out' : ''}" style="--i:${i++}">
+        ${p ? avatar(p, 30) : '<span></span>'}<span class="who">${label}</span><span class="bar"><i style="width:${(n / max) * 100}%"></i></span><span class="n">${n}</span>
+        ${voters.length ? `<span class="voters">${voters.map((q) => avatar(q, 22)).join('')}<span>${voters.map((q) => esc(q.name)).join(', ')}</span></span>` : ''}
+      </div>`;
+    const tally = `<div class="tally ${vd.revealed ? 'is-final' : ''}">${rows.map(([id, n]) => row(P(id), nm(id), n, votersFor(id), vd.revealed && id === vd.out)).join('')}${vd.skips ? row(null, 'Skipped', vd.skips, votersFor(-1), false) : ''}</div>`;
+    if (!vd.revealed) {
+      return `
+      <section class="center">
+        <p class="eyebrow">Day ${V.round} verdict</p>
+        <h1 class="display huge">Counting the votes.</h1>
+        ${tally}
+      </section>`;
+    }
+    const out = vd.out != null ? P(vd.out) : null;
+    let line;
+    if (out) line = out.role ? `${esc(out.name)} was ${rolePhrase(out.role)}.` : 'Their role stays secret.';
+    else line = vd.reason === 'tie' ? 'The vote tied, so nobody leaves today.' : 'Not enough votes on one name, so nobody leaves today.';
+    return `
+    <section class="center">
+      <p class="eyebrow">Day ${V.round} verdict</p>
+      ${out ? `<div class="victim">${avatar(out, 96)}<h1 class="display huge">${esc(out.name)} is out.</h1></div>` : '<h1 class="display huge">Nobody leaves.</h1>'}
+      <p class="sub">${line}</p>
+      ${tally}
+      <div class="actions">
+        ${stepButton('next', V.winner ? 'See who won' : 'Night falls')}
+      </div>
+    </section>`;
+  }
+
+  function awardsHTML() {
+    const log = V.log || [];
+    const roleOf = (id) => (P(id) ? P(id).role : null);
+    const awards = [];
+    // Sharpest eye: most votes cast against the Mafia.
+    const hits = {};
+    const received = {};
+    for (const e of log.filter((x) => x.kind === 'vote')) {
+      for (const [by, t] of Object.entries(e.ballots || {})) {
+        if (t === -1 || t == null) continue;
+        received[t] = (received[t] || 0) + 1;
+        if (Mafia.teamOf(roleOf(t)) === 'mafia') hits[by] = (hits[by] || 0) + 1;
+      }
+    }
+    const top = (obj, min) => {
+      const best = Math.max(0, ...Object.values(obj));
+      if (best < min) return null;
+      const ids = Object.keys(obj).filter((k) => obj[k] === best).map(Number);
+      return { ids, n: best };
+    };
+    const eye = top(hits, 1);
+    if (eye) awards.push({ what: 'Sharpest eye', ids: eye.ids, why: `Voted against the Mafia ${eye.n} time${eye.n > 1 ? 's' : ''}.` });
+    const sus = top(received, 2);
+    if (sus) awards.push({ what: 'Most suspected', ids: sus.ids, why: `Drew ${sus.n} votes over the game.` });
+    const saves = log.filter((e) => e.kind === 'night' && e.saved).length;
+    const doc = V.players.find((p) => p.role === 'doctor');
+    if (doc && saves) awards.push({ what: 'Life saver', ids: [doc.id], why: `The Doctor saved ${saves} life${saves > 1 ? 's' : ''}.` });
+    const found = log.filter((e) => e.kind === 'night' && e.inspect && e.inspect.isMafia).length;
+    const det = V.players.find((p) => p.role === 'detective');
+    if (det && found) awards.push({ what: 'On the case', ids: [det.id], why: `The Detective found ${found} member${found > 1 ? 's' : ''} of the Mafia.` });
+    if (!awards.length) return '';
+    return `<div><h2 class="title section-title">Awards</h2><div class="awards">${awards.map((a, i) => `
+      <div class="award" style="animation-delay:${i * 0.12}s">
+        <span class="what">${a.what}</span>
+        <span class="who">${a.ids.map((id) => P(id) ? `${avatar(P(id), 34)}${esc(P(id).name)}` : '').join(' ')}</span>
+        <span class="why">${a.why}</span>
+      </div>`).join('')}</div></div>`;
+  }
+
+  function vOver() {
+    const w = V.winner;
+    const head = w === 'town' ? 'The town wins.' : w === 'mafia' ? 'The Mafia wins.' : 'The Jester wins.';
+    const why = w === 'town' ? 'Every member of the Mafia is out.' : w === 'mafia' ? 'The Mafia now matches the rest of the town.' : 'The town voted out the Jester, which was the plan all along.';
+    const status = (p) => (!p.out ? 'Survived' : outLabel(p));
+    const events = (V.log || []).map((e) => {
+      if (e.kind === 'night') {
+        const lines = [];
+        lines.push(e.target != null ? `The Mafia went after ${nm(e.target)}.` : 'The Mafia did not choose anyone.');
+        if (e.protect != null) lines.push(e.saved ? `The Doctor saved ${nm(e.protect)}.` : `The Doctor protected ${nm(e.protect)}.`);
+        if (e.killed != null) lines.push(`${nm(e.killed)} was killed.`);
+        if (e.inspect) lines.push(`The Detective checked ${nm(e.inspect.target)}: ${e.inspect.isMafia ? 'Mafia' : 'not Mafia'}.`);
+        return `<li><span class="when">Night ${e.round}</span><p>${lines.join(' ')}</p></li>`;
+      }
+      const txt = e.out != null
+        ? `The town voted out ${nm(e.out)}, ${rolePhrase(P(e.out).role)}.`
+        : e.reason === 'tie' ? 'The vote tied. Nobody left.' : 'Nobody was voted out.';
+      return `<li><span class="when">Day ${e.round}</span><p>${txt}</p></li>`;
+    }).join('');
+    return `
+    <section class="over">
+      <div class="over-head">
+        <p class="eyebrow">Game over after ${V.round} night${V.round === 1 ? '' : 's'}</p>
+        <h1 class="display huge">${head}</h1>
+        <p class="sub">${why}</p>
+        <div class="actions">
+          <button type="button" class="btn btn-primary" data-act="again">Play again with the same players</button>
+          <button type="button" class="btn btn-quiet" data-act="lobby">Back to the lobby</button>
+        </div>
+      </div>
+      <div class="cast">
+        ${V.players.map((p) => `
+          <div class="cast-card ${wonGame(p.role, w) ? 'won' : ''}">
+            ${avatar(p, 44, p.alive ? '' : 'is-out')}
+            <span class="info"><span class="nm">${esc(p.name)}</span><span class="rl">${p.role ? ROLES[p.role].name : ''}${wonGame(p.role, w) ? ', won' : ''}</span><span class="st">${status(p)}</span></span>
+          </div>`).join('')}
+      </div>
+      ${awardsHTML()}
+      ${V.scores && V.scores.length ? `<div><h2 class="title section-title">Scores tonight</h2>${scoresHTML(V.scores)}</div>` : ''}
+      <div>
+        <h2 class="title section-title">How it went</h2>
+        <ol class="timeline">${events}</ol>
+      </div>
+    </section>`;
+  }
+
+  const VIEWS = { lobby: vLobby, roles: vRoles, night: vNight, morning: vMorning, day: vDay, vote: vVote, verdict: vVerdict, over: vOver };
+
+  // ---------------------------------------------------------- dialogs
+  function renderModal() {
+    const box = $('#modal');
+    box.hidden = !modal;
+    if (!modal) return;
+    let html = '';
+    if (modal.type === 'rejoin') {
+      const p = P(modal.id);
+      if (!p) { modal = null; box.hidden = true; return; }
+      const code = V.codes[p.id];
+      const url = `${V.join.base}/r/${V.room}-${code}`;
+      html = `
+        <div class="panel-head"><h2 class="title">${p.bot ? 'Take over' : 'Rejoin'} ${esc(p.name)}</h2>${avatar(p, 44)}</div>
+        <p class="lede">${p.bot
+          ? `Scan this with the phone of the person joining. They take over ${esc(p.name)}'s seat${p.role ? ' and role' : ''} and play it from their phone. Or open ${esc(V.join.host)}, choose Rejoin, and enter room ${esc(V.room)} and this seat code:`
+          : `Scan this with the phone that dropped out. Or open ${esc(V.join.host)}, choose Rejoin, and enter room ${esc(V.room)} and this seat code:`}</p>
+        <p class="rejoin-code">${esc(code)}</p>
+        <div class="qr-tile">${qrSVG(url, `QR code to rejoin as ${esc(p.name)}`)}</div>
+        <p class="lede">Anyone who scans this takes ${esc(p.name)}'s seat, so close it once they're back in.</p>
+        <button type="button" class="btn btn-primary" data-act="modal-close">Done</button>`;
+    } else if (modal.type === 'remove') {
+      const p = P(modal.id);
+      if (!p || V.phase !== 'lobby') { modal = null; box.hidden = true; return; }
+      html = `
+        <div class="panel-head"><h2 class="title">Remove ${esc(p.name)}?</h2>${avatar(p, 44)}</div>
+        <p class="lede">Their phone goes back to the join screen. Block the name too if it should not come back tonight; you can allow it again from the lobby.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" data-act="remove-confirm">Remove</button>
+          <button type="button" class="btn btn-quiet" data-act="remove-confirm" data-block="1">Remove and block the name</button>
+          <button type="button" class="btn btn-quiet" data-act="modal-close">Cancel</button>
+        </div>`;
+    } else if (modal.type === 'end') {
+      html = `
+        <h2 class="title">End this game?</h2>
+        <p class="lede">Everyone goes back to the lobby and roles are cleared. Scores from finished games stay.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-danger" data-act="end-confirm">End the game</button>
+          <button type="button" class="btn btn-quiet" data-act="modal-close">Keep playing</button>
+        </div>`;
+    } else if (modal.type === 'rules') {
+      html = `
+        <div class="panel-head"><h2 class="title">How to play</h2><button type="button" class="kick" data-act="modal-close">Close</button></div>
+        ${rulesHTML(V && V.settings)}
+        <button type="button" class="btn btn-primary" data-act="modal-close">Got it</button>`;
+    } else if (modal.type === 'sound') {
+      const voices = englishVoices();
+      const current = chosenVoice();
+      const has = 'speechSynthesis' in window;
+      html = `
+        <div class="panel-head"><h2 class="title">Sound</h2><button type="button" class="kick" data-act="modal-close">Close</button></div>
+        <div class="setting"><div><b>Narrator</b><small>${has ? 'Reads every step out loud.' : 'This browser cannot speak. Try Chrome or Safari.'}</small></div><button type="button" class="switch" role="switch" aria-checked="${prefs.voice}" data-act="pref" data-key="voice" aria-label="Narrator"></button></div>
+        <div class="field-row"><label for="voiceSel"><b>Voice</b></label>
+          <select id="voiceSel" ${voices.length ? '' : 'disabled'}>${voices.map((v) => `<option value="${esc(v.name)}" ${current && v.name === current.name ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('') || '<option>Loading voices</option>'}</select>
+        </div>
+        <div class="field-row"><label for="rateSel"><b>Speed</b> <span class="file">${prefs.rate.toFixed(2)}x</span></label>
+          <input id="rateSel" type="range" min="0.75" max="1.2" step="0.05" value="${prefs.rate}">
+        </div>
+        <div class="setting"><div><b>Night ambience</b><small>Crickets and a low hum while the town sleeps.</small></div><button type="button" class="switch" role="switch" aria-checked="${prefs.ambient}" data-act="pref" data-key="ambient" aria-label="Night ambience"></button></div>
+        <div class="setting"><div><b>Sound effects</b><small>Bells between steps, a heartbeat while votes are counted.</small></div><button type="button" class="switch" role="switch" aria-checked="${prefs.fx}" data-act="pref" data-key="fx" aria-label="Sound effects"></button></div>
+        <div class="actions"><button type="button" class="btn btn-quiet btn-small" data-act="test-voice">Play a sample</button></div>
+        <p class="shortcuts"><span>${kbd('Space')} next step</span><span>${kbd('R')} say it again</span><span>${kbd('M')} narrator on or off</span><span>${kbd('Esc')} close</span></p>`;
+    }
+    $('#modalCard').classList.toggle('is-wide', modal.type === 'rules');
+    patch($('#modalCard'), html);
+  }
+  function openModal(m) {
+    modal = m;
+    renderModal();
+    const first = $('#modalCard button, #modalCard select');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function closeModal() {
+    modal = null;
+    renderModal();
+  }
+
+  // ---------------------------------------------------------- render
+  function structuralKey() {
+    const { day, stepAge, auto, ...rest } = V;
+    return JSON.stringify({
+      rest,
+      auto: auto && auto.key,
+      dayReady: day && day.ready,
+      dayRunning: day && day.running,
+      dayOver: day && day.over,
+      dayLow: day && day.left <= 10,
+      skip: (stepAge || 0) > 45000,
+    });
+  }
+
+  function render() {
+    Mafia.setSky(sky());
+    $('#phaseTag').textContent = phaseTag();
+    $('#roomChip').hidden = !V.room || V.phase === 'lobby';
+    $('#roomCode').textContent = V.room || '';
+    $('#endBtn').hidden = !inGame();
+    // Home in the lobby, Say it again during a game: they share the space.
+    $('#homeBtn').hidden = V.phase !== 'lobby';
+    $('#repeatBtn').hidden = V.phase === 'lobby';
+    paintActivation();
+    syncAmbient();
+    // Tick for the last ten seconds of discussion.
+    if (V.phase === 'day' && V.day && V.day.running && V.day.left <= 10 && V.day.left > 0 && V.day.left !== lastTick) {
+      lastTick = V.day.left;
+      Sound.cue('tick');
+    }
+    const key = structuralKey();
+    if (key === lastKey) {
+      const c = $('#clock');
+      if (c && V.day) c.textContent = mmss(V.day.left);
+      return;
+    }
+    lastKey = key;
+    const stage = $('#stage');
+    patch(stage, (VIEWS[V.phase] || vLobby)());
+    if (V.phase !== lastPhase) {
+      window.scrollTo(0, 0);
+      stage.classList.remove('enter');
+      void stage.offsetWidth;
+      stage.classList.add('enter');
+      lastPhase = V.phase;
+    }
+    if (modal) renderModal();
+  }
+
+
+
+  // ---------------------------------------------------------- input
+  function primaryAction() {
+    const b = document.querySelector('#stage .btn-primary:not(:disabled)');
+    if (b) b.click();
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    if (e.key === 'Escape' && modal) { closeModal(); return; }
+    if (modal) return;
+    const onButton = document.activeElement && document.activeElement !== document.body && document.activeElement.matches('button');
+    if ((e.key === ' ' || e.key === 'Enter') && !onButton) { e.preventDefault(); primaryAction(); }
+    else if (e.key === 'r' || e.key === 'R') host('repeat');
+    else if (e.key === 'm' || e.key === 'M') {
+      prefs.voice = !prefs.voice;
+      savePrefs();
+      if (!prefs.voice && 'speechSynthesis' in window) speechSynthesis.cancel();
+      toast(prefs.voice ? 'Narrator on' : 'Narrator off');
+    } else if (e.key === 's' || e.key === 'S') openModal({ type: 'sound' });
+    else if (e.key === 'h' || e.key === 'H') openModal({ type: 'rules' });
+  });
+
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'voiceSel') { prefs.voiceName = e.target.value; savePrefs(); speak('This is how the narrator sounds.'); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'rateSel') { prefs.rate = Number(e.target.value); savePrefs(); const l = e.target.parentElement.querySelector('.file'); if (l) l.textContent = prefs.rate.toFixed(2) + 'x'; }
+  });
+
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || b.disabled) return;
+    // After a mouse click, hand focus back to the page so Space keeps meaning "next step".
+    if (e.detail > 0 && !b.closest('#modal')) b.blur();
+    const d = b.dataset;
+    switch (d.act) {
+      case 'repeat': host('repeat'); return;
+      case 'sound-open': openModal({ type: 'sound' }); return;
+      case 'rules-open': openModal({ type: 'rules' }); return;
+      case 'copy-link': copyText(V.join.url).then((ok) => toast(ok ? 'Join link copied.' : V.join.url)); return;
+      case 'share-link':
+        navigator.share({ title: 'Quiet Town', text: `Join our Mafia game on Quiet Town. Room ${V.room}.`, url: V.join.url }).catch(() => {});
+        return;
+      case 'end-open': openModal({ type: 'end' }); return;
+      case 'end-confirm': closeModal(); host('end'); return;
+      case 'modal-close': closeModal(); return;
+      case 'rejoin': openModal({ type: 'rejoin', id: Number(d.id) }); return;
+      case 'pref':
+        prefs[d.key] = !prefs[d.key];
+        savePrefs();
+        if (d.key === 'voice' && !prefs.voice && 'speechSynthesis' in window) speechSynthesis.cancel();
+        syncAmbient();
+        renderModal();
+        return;
+      case 'test-voice':
+        Sound.cue('wake');
+        setTimeout(() => speak('Mafia, open your eyes. Choose your target on your phones.'), 300);
+        return;
+      case 'set': host('settings', { settings: { [d.key]: Number(d.val) } }); return;
+      case 'toggle': host('settings', { settings: { [d.key]: !V.settings[d.key] } }); return;
+      case 'kick': host('kick', { id: Number(d.id) }); return;
+      case 'remove-open': openModal({ type: 'remove', id: Number(d.id) }); return;
+      case 'remove-confirm': {
+        const id = modal && modal.id;
+        closeModal();
+        host('kick', { id, block: d.block === '1' });
+        return;
+      }
+      case 'unblock': host('unblock', { name: d.name }); return;
+      case 'timer': host('timer', { op: d.op }); return;
+      default: host(d.act);
+    }
+  });
+
+  connect();
+  paintActivation();
+})();
+</script>
+</body>
+</html>

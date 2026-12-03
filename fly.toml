@@ -1,0 +1,36 @@
+# Fly.io settings for the game server. `fly launch` picks a free app name and
+# rewrites the first line; see docs/PUBLISHING.md.
+app = "quiet-town"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 10
+
+[env]
+  PORT = "8080"
+  TRUST_PROXY = "1"
+  STATE_FILE = "/data/mafia-state.json"
+
+# Rooms are saved here, so a restart or a deploy does not end games.
+[mounts]
+  source = "mafia_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Rooms live in memory: run exactly one machine. It sleeps when nobody is
+  # connected and wakes on the next visit, restoring rooms from /data.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

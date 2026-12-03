@@ -1,0 +1,5 @@
+node_modules/
+.mafia-state.json
+.mafia-state.json.tmp
+.mafia-state.json.exit
+www/

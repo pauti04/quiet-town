@@ -1,0 +1,26 @@
+# Render settings for the Quiet Town game server, on Render's free plan.
+# In the Render dashboard: New > Blueprint, then pick this repository.
+#
+# Free plan, in short: the server sleeps after 15 minutes with no requests and
+# takes about a minute to wake (open the host screen a minute before people
+# arrive). Rooms are kept in memory, so a sleep, restart or deploy forgets
+# them; the host screen then makes a new room by itself. The host screen and
+# phones check in every few minutes, which keeps it awake during a game.
+services:
+  - type: web
+    name: quiet-town
+    runtime: node
+    plan: free
+    # The server has no dependencies; this installs nothing but checks the lockfile.
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      # Shown on /privacy and /support. Render asks for it when you create the
+      # service; use an address you are happy to make public.
+      - key: SUPPORT_EMAIL
+        sync: false

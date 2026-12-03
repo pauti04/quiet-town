@@ -1,0 +1,15 @@
+{
+  "appId": "com.quiettown.party",
+  "appName": "Quiet Town",
+  "webDir": "www",
+  "backgroundColor": "#0b1324",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0b1324"
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK"
+    }
+  }
+}
