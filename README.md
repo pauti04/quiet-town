@@ -38,8 +38,11 @@ connections. Click Allow, or phones will not be able to connect.
 
 ## Play anywhere, free (Render)
 
-To play without a laptop on the same Wi-Fi, run the server on Render's free
-plan. `render.yaml` holds the settings.
+**Live at https://quiet-town.onrender.com** (host screen at `/host`).
+
+To play without a laptop on the same Wi-Fi, the server runs on Render's free
+plan, from this repository. `render.yaml` holds the settings. To set it up
+again from scratch:
 
 1. Sign up at render.com with your GitHub account.
 2. New > Blueprint, pick this repository, enter a support email when asked

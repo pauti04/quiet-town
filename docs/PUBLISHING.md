@@ -133,7 +133,10 @@ disk) expect about $1 to $3 a month.
 6. Check `https://<name>.fly.dev`, `/privacy` and `/support` in a browser, and
    play a round with friends through the web version.
 
-**Free instead: Render.** `render.yaml` runs the server on Render's free plan
+**Free instead: Render (live now).** The game runs at
+`https://quiet-town.onrender.com`, and the iOS project is built against it
+(`MAFIA_SERVER=https://quiet-town.onrender.com npm run build:app`).
+`render.yaml` runs the server on Render's free plan
 (see "Play anywhere, free" in the README). It works for the web version and
 the app alike, with two catches: the server takes about a minute to wake after
 15 quiet minutes, and rooms are forgotten when it sleeps or redeploys. Fine for
