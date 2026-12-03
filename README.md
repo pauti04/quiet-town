@@ -36,6 +36,28 @@ laptop as long as something runs the server.
 The first time you run it, macOS may ask whether Node can accept incoming network
 connections. Click Allow, or phones will not be able to connect.
 
+## Play anywhere, free (Render)
+
+To play without a laptop on the same Wi-Fi, run the server on Render's free
+plan. `render.yaml` holds the settings.
+
+1. Sign up at render.com with your GitHub account.
+2. New > Blueprint, pick this repository, enter a support email when asked
+   (it is shown on the privacy and support pages), and apply.
+3. After a few minutes the game is at `https://quiet-town.onrender.com` (Render
+   adds a suffix if that name is taken). Open `/host` on the host device;
+   players scan the QR code or open the address.
+
+On the free plan the server sleeps after 15 minutes with nobody connected and
+takes about a minute to wake, so open the host screen a minute before people
+arrive. While a game is on, the host screen and phones check in every few
+minutes to keep it awake. Rooms live in memory, so a sleep or a redeploy forgets
+them: the host screen then makes a new room, and phones join again with the new
+code. Every push to `main` redeploys.
+
+On iPhone, Safari's Share > Add to Home Screen gives the game an icon and a full
+screen, like an app.
+
 ## How a round goes
 
 1. **Lobby.** Players scan the QR code and type their name. Each phone shows a

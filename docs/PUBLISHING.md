@@ -133,10 +133,16 @@ disk) expect about $1 to $3 a month.
 6. Check `https://<name>.fly.dev`, `/privacy` and `/support` in a browser, and
    play a round with friends through the web version.
 
-Any other host that runs a container works too (Render, Railway): use the
+**Free instead: Render.** `render.yaml` runs the server on Render's free plan
+(see "Play anywhere, free" in the README). It works for the web version and
+the app alike, with two catches: the server takes about a minute to wake after
+15 quiet minutes, and rooms are forgotten when it sleeps or redeploys. Fine for
+playing with friends; for a public App Store release, a paid plan that never
+sleeps is kinder to strangers.
+
+Any other host that runs a container works too (Railway, for example): use the
 `Dockerfile`, a persistent disk at `/data`, one instance, and the same
-`PUBLIC_URL` and `SUPPORT_EMAIL` settings. Avoid free tiers that put the server
-to sleep with a long wake-up, or that have no disk.
+`PUBLIC_URL` and `SUPPORT_EMAIL` settings.
 
 ## Step 4: join the Apple Developer Program
 
