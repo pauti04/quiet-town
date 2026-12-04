@@ -88,7 +88,14 @@ screen, like an app.
    is ready (or the timer runs out), the vote opens and every phone buzzes.
 6. **Vote.** Everyone still in votes on their phone, or skips. The vote closes
    once everyone has voted. The host screen counts the votes with a heartbeat and
-   animated bars, then announces the result and who voted for whom.
+   animated bars, then announces the result and who voted for whom. A tie, or
+   more skips than votes, means nobody leaves.
+7. **Trial.** The player with the most votes goes on trial. They get 30 seconds
+   to make their case out loud (they can tap I'm done to finish early). Then
+   everyone else votes guilty or innocent on their phone. Guilty needs more
+   votes than innocent, so a tie spares them. Anyone found guilty gets 15
+   seconds of last words before they are out and their role is revealed. Turn
+   trials off in the lobby to have the most votes go straight out.
 
 Between steps the host screen moves on by itself: the gold button fills up
 while the narrator finishes, then the next step starts. Press Hold next to it
@@ -108,7 +115,9 @@ Short of people, or want to learn the game alone? In the lobby, tap **Add a
 practice player** or **Fill to 6 with practice players**. Practice players are
 run by the server: they get ready, take their night turns, and vote on their
 own, with a few seconds of thinking each time. If a real person shares the Mafia
-with them, they follow that person's pick.
+with them, they follow that person's pick. On trial they hand the floor back
+after a few seconds (they cannot talk), and as judges the Mafia protect their
+own.
 
 Someone who arrives late can take over a practice player, role and all: tap
 **Take over** next to that player on the host screen and scan the code with
@@ -133,7 +142,8 @@ counting the Godfather. You can set 1 to 4 in the lobby instead.
 - Mafia count, Godfather, Doctor, Detective and Jester
 - Reveal a player's role when they are out (off keeps everyone guessing)
 - Announce Doctor saves (off makes a save sound like a quiet night)
-- Show who voted for whom after each vote
+- Trial before anyone is voted out (on by default)
+- Show who voted for whom after each vote, and who said guilty
 - Ghost view: players who are out see every role on their phone
 - Discussion timer: off, 2, 3, 5 or 7 minutes
 - Move on by itself: the host screen goes to the next step after each reveal
@@ -237,14 +247,16 @@ npm run screenshots    # plays a scripted game, writes store/ (about a minute)
 npm test
 ```
 
-Plays 32 complete games with simulated phones (6, 7, 8, 9, 10 and 12 players,
+Plays 40 complete games with simulated phones (6, 7, 8, 9, 10 and 12 players,
 with different settings) against a separate copy of the server. It checks that
 every night is called in the order Mafia, Doctor, Detective and that each step
 closes before the next one opens; that no phone sees a role, a death, a winner
 or a secret ballot before it should; that every win is legitimate; that the
 Godfather passes the Detective's check; that skipping a stuck step works; that
 a hands-free game runs with the host only pressing Start, opens each vote once
-every phone taps Ready to vote, and that Hold stops the countdown; and
+every phone taps Ready to vote, and that Hold stops the countdown; that trials
+keep the result secret until it is announced, never let the accused judge
+themselves, and send out exactly the players found guilty; and
 that games with practice players finish, keep practice players out of the
 scores, and let a person take over a practice seat. It also checks the name
 filter and name blocking, rejoining by seat code, host keys, the page routes,

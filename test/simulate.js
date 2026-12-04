@@ -1,10 +1,11 @@
-// Plays 32 full Quiet Town games with simulated phones against a real copy of
+// Plays 40 full Quiet Town games with simulated phones against a real copy of
 // the server (port 3101, pauses sped up), and checks:
 //  - the night calling order and that each step closes before the next opens
 //  - that no phone sees a role, a death or a winner before it should
 //  - that every win is legitimate and the Godfather fools the Detective
 //  - rejoining by seat code, host keys, routes, and restoring rooms after a restart
 //  - hands-free play: moving on by itself, Ready to vote on the phones, and Hold
+//  - trials: defence, guilty or innocent, last words, and that a tie spares
 // Usage: npm test
 'use strict';
 const { spawn } = require('child_process');
@@ -18,7 +19,7 @@ const MAIN = `http://127.0.0.1:${PORT}`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const MAFIA_ROLES = ['mafia', 'godfather'];
-const DEFAULTS = { mafia: 0, godfather: false, doctor: true, detective: true, jester: false, reveal: true, saves: true, openVotes: true, ghosts: false, timer: 0, auto: false };
+const DEFAULTS = { mafia: 0, godfather: false, doctor: true, detective: true, jester: false, reveal: true, saves: true, openVotes: true, ghosts: false, timer: 0, trial: false, auto: false };
 
 function startServer(port, env = {}) {
   const srv = spawn(process.execPath, [SERVER], {
@@ -163,7 +164,15 @@ async function playGame(R, names, settings, opts = {}) {
       if ('out' in v.verdict) fail(`${bot.name} sees the verdict before the count`);
       if (v.players.some((p) => p.out && p.out.round === v.round && p.out.how === 'vote')) fail(`${bot.name} sees who was voted out before the count`);
     }
-    if (v.phase === 'over' && !settings.openVotes && (v.log || []).some((e) => e.ballots)) fail(`${bot.name} got secret ballots in the game log`);
+    if (v.phase === 'over' && !settings.openVotes && (v.log || []).some((e) => e.ballots || (e.trial && e.trial.judgments))) fail(`${bot.name} got secret ballots in the game log`);
+    if (v.judgments) fail(`${bot.name} can see how others judged`);
+    if (v.phase === 'trial') {
+      const t = v.trial;
+      if (!settings.trial) fail('a trial ran with trials turned off');
+      if (['defense', 'judgment', 'counting'].includes(t.stage) && t.result) fail(`${bot.name} sees the trial result before it is announced`);
+      const acc = v.players.find((p) => p.id === t.accused);
+      if (t.stage !== 'done' && (!acc || !acc.alive)) fail('the accused is shown as out before the trial ends');
+    }
   }
 
   function onBot(bot, v) {
@@ -191,6 +200,20 @@ async function playGame(R, names, settings, opts = {}) {
       }
     }
     if (v.phase === 'day' && opts.handsFree && me.alive && !(v.day.ready || []).includes(me.id)) return void botAct(bot, 'ready-vote');
+    if (v.phase === 'trial' && v.trial) {
+      const t = v.trial;
+      // The accused sometimes hands the floor back, and sometimes talks until the clock runs out.
+      const turn = `${v.gameId}-${v.round}-${t.stage}`;
+      if (t.accused === me.id && (t.stage === 'defense' || t.stage === 'lastwords') && bot.spoke !== turn) {
+        bot.spoke = turn;
+        if (Math.random() < 0.5) return void botAct(bot, 'done-speaking', { stage: t.stage });
+        return;
+      }
+      if (t.stage === 'judgment' && me.alive && t.accused !== me.id && v.myJudgment == null) {
+        return void botAct(bot, 'judge', { verdict: Math.random() < 0.6 ? 'guilty' : 'innocent' });
+      }
+      if (t.stage === 'judgment' && t.accused === me.id && 'myJudgment' in v) fail('the accused was offered a vote in their own trial');
+    }
     if (v.phase === 'vote' && me.alive && v.myVote == null) {
       const others = v.players.filter((p) => p.alive && p.id !== me.id);
       const target = Math.random() < 0.12 ? -1 : pick(others).id;
@@ -220,7 +243,9 @@ async function playGame(R, names, settings, opts = {}) {
       announcements.push({ phase: v.phase, round: v.round, text: v.announce.text });
     }
     if (v.phase === 'morning' && !v.morning.revealed && 'killed' in v.morning) fail('host sees the night result before the reveal');
-    if (v.phase === 'verdict' && !v.verdict.revealed && v.verdict.out != null) fail('host sees the verdict before the count');
+    if (v.phase === 'verdict' && !v.verdict.revealed && (v.verdict.out != null || v.verdict.accused != null)) fail('host sees the verdict before the count');
+    if (v.judgments && !settings.openVotes) fail('host sees secret trial votes');
+    if (v.phase === 'trial' && v.trial.stage !== 'done' && v.trial.stage !== 'lastwords' && v.trial.result) fail('host sees the trial result before it is announced');
     if (opts.handsFree && v.phase === 'over' && !done) done = v;
     if (hostBusy) return;
     const k = `${v.phase}-${v.round}`;
@@ -235,7 +260,7 @@ async function playGame(R, names, settings, opts = {}) {
           const now = await R.snapshot();
           if (now.phase !== 'verdict') fail('the game moved on after the host pressed Hold');
           if (now.auto) fail('a countdown is still showing after Hold');
-          hostAct('next');
+          hostAct(now.verdict.accused != null ? 'start-trial' : 'next');
         });
       }
       return;
@@ -256,7 +281,8 @@ async function playGame(R, names, settings, opts = {}) {
           once(k, () => hostAct('start-vote'));
         }
       } else once(k, () => hostAct('start-vote'));
-    } else if (v.phase === 'verdict' && v.verdict.revealed) once(k, () => hostAct('next'));
+    } else if (v.phase === 'verdict' && v.verdict.revealed) once(k, () => hostAct(v.verdict.accused != null ? 'start-trial' : 'next'));
+    else if (v.phase === 'trial' && v.trial.stage === 'done') once(k, () => hostAct('next'));
     else if (v.phase === 'over' && !done) done = v;
   });
 
@@ -306,11 +332,26 @@ async function playGame(R, names, settings, opts = {}) {
   }
   if (opts.lazyDetective && done.log.some((e) => e.kind === 'night' && e.inspect)) fail('skipped detective still investigated');
   if (!settings.openVotes && done.log.some((e) => e.ballots)) fail('host got secret ballots in the game log');
+  let trials = 0;
+  for (const e of done.log.filter((x) => x.kind === 'vote')) {
+    if (!settings.trial) {
+      if (e.accused != null || e.trial) fail('a vote went to trial with trials off');
+      continue;
+    }
+    if (e.out != null && e.accused == null) fail('someone was voted out without a trial');
+    if (e.accused == null) continue;
+    const tr = e.trial;
+    if (!tr) { if (done.round !== e.round || done.winner == null) fail(`day ${e.round} trial never finished`); continue; }
+    trials += 1;
+    if (tr.convicted !== tr.guilty > tr.innocent) fail(`trial on day ${e.round}: ${tr.guilty} guilty to ${tr.innocent} innocent came out ${tr.convicted ? 'guilty' : 'innocent'}`);
+    if (tr.convicted ? e.out !== e.accused : e.out != null) fail(`trial on day ${e.round} did not match who left`);
+    if (settings.openVotes && tr.judgments && tr.judgments[e.accused]) fail('the accused judged their own trial');
+  }
 
   const roles = {};
   done.players.forEach((p) => { roles[p.role] = (roles[p.role] || 0) + 1; });
   if (opts.fill && done.players.filter((p) => p.bot).length !== seats - names.length) fail('practice players were not marked as practice');
-  return { winner: done.winner, nights: done.round, roles, announcements, bots, fooled, players: done.players };
+  return { winner: done.winner, nights: done.round, roles, announcements, bots, fooled, trials, players: done.players };
 }
 
 async function edgeChecks(base) {
@@ -461,14 +502,17 @@ async function persistenceCheck() {
     [12, { jester: true, godfather: true }, {}, 'godfather, jester'],
     [8, { mafia: 2, doctor: false }, { lazyDetective: true }, 'no doctor, detective skipped by host'],
     [10, { godfather: true, saves: false, timer: 120 }, {}, 'godfather, timer'],
-    [2, {}, { fill: true }, '2 people and 4 practice players'],
-    [6, { auto: true }, { handsFree: true }, 'hands-free: moves on by itself, phones start the vote'],
+    [2, { trial: true }, { fill: true }, '2 people and 4 practice players, trials'],
+    [6, { auto: true, trial: true }, { handsFree: true }, 'hands-free with trials: moves on by itself, phones start the vote'],
+    [7, { trial: true }, {}, 'trials'],
+    [9, { trial: true, jester: true, openVotes: false, reveal: false }, {}, 'trials, jester, secret votes and roles'],
   ];
   const rooms = [];
   for (let i = 0; i < runs.length; i++) rooms.push(await createRoom(MAIN));
   const tally = {};
   let first = null;
   let fooled = 0;
+  let trials = 0;
   for (let rep = 0; rep < 4; rep++) {
     for (let i = 0; i < runs.length; i++) {
       const [n, s, opts, label] = runs[i];
@@ -476,6 +520,7 @@ async function persistenceCheck() {
       if (!r) continue;
       if (!first) first = r;
       fooled += r.fooled;
+      trials += r.trials;
       tally[r.winner] = (tally[r.winner] || 0) + 1;
       console.log(`${String(opts.fill ? Math.max(n, 6) : n).padStart(2)} players (${label}): ${r.winner} wins after ${r.nights} night(s). Roles ${JSON.stringify(r.roles)}`);
       if (rep === 0 && i === 0) await rejoinCheck(rooms[i], r.bots);
@@ -488,6 +533,8 @@ async function persistenceCheck() {
 
   console.log('\nWinners across games:', JSON.stringify(tally));
   console.log(`The Godfather fooled the Detective ${fooled} time(s).`);
+  console.log(`Trials held: ${trials}.`);
+  if (!trials) fail('no trial was ever held');
   console.log(`Scoreboard after 4 games in one room: ${scores.slice(0, 3).map((s) => `${s.name} ${s.wins}/${s.games}`).join(', ')}`);
   console.log('\nSample narration from the first game:');
   first.announcements.slice(0, 14).forEach((a) => console.log(`  [${a.phase}] ${a.text}`));

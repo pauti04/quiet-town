@@ -86,11 +86,22 @@ const LINES = {
   ],
   counting: ['The votes are in. Let us count them.', 'Phones down. Counting the votes.'],
   out: ['The town has voted out {name}.', 'The town has spoken. {name} is out.', '{name} is out of the game.'],
+  accused: ['{name} has the most votes, and goes on trial.', 'The town points at {name}. {name} goes on trial.', 'Most of the town voted for {name}. {name} goes on trial.'],
+  defense: ['{name}, you have thirty seconds. Make your case.', '{name}, the floor is yours for thirty seconds. Convince them.', '{name}, thirty seconds. Tell the town why they are wrong.'],
+  judgment: ['Guilty or innocent? Everyone but {name}, vote on your phone.', 'The town decides. Guilty or innocent? Vote on your phone.'],
+  weighing: ['The town has decided.', 'Phones down. The verdict is in.'],
+  lastwords: ['{name}, any last words?', '{name}, you have a moment for last words.'],
 };
+
+// A trial: the accused defends themselves, the rest vote guilty or innocent,
+// and anyone found guilty gets a few last words.
+const DEFENSE_SECS = 30;
+const LASTWORDS_SECS = 15;
 
 const DEFAULT_SETTINGS = {
   mafia: 0, godfather: false, doctor: true, detective: true, jester: false,
   reveal: true, saves: true, openVotes: true, ghosts: false, timer: 180,
+  trial: true, // the top name defends themselves before the town decides
   auto: true, // the host screen moves on by itself after each reveal
 };
 
@@ -198,7 +209,7 @@ function createRoom(code, saved) {
     hostKey: crypto.randomBytes(16).toString('hex'),
     createdAt: Date.now(),
     lastActive: Date.now(),
-    phase: 'lobby', // lobby | roles | night | morning | day | vote | verdict | over
+    phase: 'lobby', // lobby | roles | night | morning | day | vote | verdict | trial | over
     players: [], // { id, name, token, code, role, alive, ready, out }
     nextId: 1,
     settings: { ...DEFAULT_SETTINGS },
@@ -210,6 +221,7 @@ function createRoom(code, saved) {
     day: null,
     vote: null,
     verdict: null,
+    trial: null,
     log: [],
     winner: null,
     recorded: false,
@@ -335,7 +347,7 @@ function createRoom(code, saved) {
   function resetRound() {
     Object.assign(S, {
       round: 0, night: null, lastProtected: null, morning: null,
-      day: null, vote: null, verdict: null, log: [], winner: null, recorded: false,
+      day: null, vote: null, verdict: null, trial: null, log: [], winner: null, recorded: false,
     });
   }
 
@@ -374,6 +386,7 @@ function createRoom(code, saved) {
   function startNight() {
     S.round += 1;
     S.phase = 'night';
+    S.trial = null;
     S.night = {
       step: 'falling', stepIdx: -1, acting: false, stepStartedAt: Date.now(),
       picks: {}, confirmed: {}, target: null, protect: null, inspect: null, done: [],
@@ -517,9 +530,13 @@ function createRoom(code, saved) {
       if (c > best) { best = c; top = [Number(id)]; } else if (c === best) top.push(Number(id));
     }
     let out = null;
+    let accused = null;
     let reason = '';
-    if (top.length === 1 && best > skips) out = top[0];
-    else if (top.length > 1) reason = 'tie';
+    // With trials on, the top name is only accused here; the trial decides.
+    if (top.length === 1 && best > skips) {
+      if (S.settings.trial) accused = top[0];
+      else out = top[0];
+    } else if (top.length > 1) reason = 'tie';
     else reason = 'skip';
 
     if (out != null) {
@@ -527,8 +544,8 @@ function createRoom(code, saved) {
       v.alive = false;
       v.out = { round: S.round, how: 'vote' };
     }
-    S.log.push({ kind: 'vote', round: S.round, out, tally, skips, reason, ballots: { ...ballots } });
-    S.verdict = { out, tally, skips, reason, ballots: { ...ballots }, revealed: false };
+    S.log.push({ kind: 'vote', round: S.round, out, accused, tally, skips, reason, ballots: { ...ballots } });
+    S.verdict = { out, accused, tally, skips, reason, ballots: { ...ballots }, revealed: false };
     S.vote = null;
     S.phase = 'verdict';
     S.winner = out != null && byId(out).role === 'jester' ? 'jester' : checkWin();
@@ -539,24 +556,129 @@ function createRoom(code, saved) {
   function revealVerdict() {
     if (S.phase !== 'verdict' || S.verdict.revealed) return;
     S.verdict.revealed = true;
-    const { out, reason } = S.verdict;
-    let text;
-    let cue;
-    if (out != null) {
-      const v = byId(out);
-      text = line('out', { name: v.name });
-      if (S.settings.reveal || v.role === 'jester') text += ` ${v.name} was ${rolePhrase(v.role)}.`;
-      cue = 'death';
-    } else {
-      text = reason === 'tie' ? 'The vote is tied. Nobody leaves today.' : 'The town could not agree. Nobody leaves today.';
-      cue = 'quiet';
+    const { out, accused, reason } = S.verdict;
+    if (accused != null) {
+      say(line('accused', { name: byId(accused).name }), 'gavel');
+      return;
     }
+    if (out != null) {
+      sayOut(byId(out));
+      return;
+    }
+    let text = reason === 'tie' ? 'The vote is tied. Nobody leaves today.' : 'The town could not agree. Nobody leaves today.';
+    let cue = 'quiet';
     if (S.winner) {
       text += ' ' + winLine();
       cue = 'win';
       recordScores();
     }
     say(text, cue);
+  }
+
+  // Someone leaves by the town's vote: the role (if shown), and the winner if that ends it.
+  function sayOut(v) {
+    let text = line('out', { name: v.name });
+    let cue = 'death';
+    if (S.settings.reveal || v.role === 'jester') text += ` ${v.name} was ${rolePhrase(v.role)}.`;
+    if (S.winner) {
+      text += ' ' + winLine();
+      cue = 'win';
+      recordScores();
+    }
+    say(text, cue);
+  }
+
+  // -------------------------------------------------------------- trial
+
+  const judges = () => (S.trial ? living().filter((p) => p.id !== S.trial.accused) : []);
+  const trialAt = (stage) => S.phase === 'trial' && S.trial && S.trial.stage === stage;
+  const trialLeft = () => (S.trial && S.trial.endsAt ? Math.max(0, Math.ceil((S.trial.endsAt - Date.now()) / 1000)) : null);
+
+  function startTrial() {
+    const accused = S.verdict.accused;
+    S.phase = 'trial';
+    S.trial = { accused, stage: 'defense', endsAt: null, judgments: {}, guilty: 0, innocent: 0, convicted: null };
+    say(line('defense', { name: byId(accused).name }), 'day');
+    armTrialClock(DEFENSE_SECS);
+  }
+
+  // Defence and last words run on a clock; when it runs out the trial moves on.
+  function armTrialClock(secs) {
+    const t = S.trial;
+    if (secs != null) t.endsAt = Date.now() + secs * 1000 * TIME_SCALE;
+    const stage = t.stage;
+    schedule('trial', Math.max(0, t.endsAt - Date.now()) / TIME_SCALE, () => {
+      if (!trialAt(stage)) return;
+      if (stage === 'defense') startJudgment();
+      else finishTrial();
+    });
+  }
+
+  function startJudgment() {
+    cancel('trial');
+    const t = S.trial;
+    t.stage = 'judgment';
+    t.endsAt = null;
+    say(line('judgment', { name: byId(t.accused).name }), 'vote');
+  }
+
+  function judgmentComplete() {
+    return judges().every((p) => S.trial.judgments[p.id]);
+  }
+
+  function countJudgment() {
+    cancel('trial');
+    const t = S.trial;
+    let guilty = 0;
+    let innocent = 0;
+    for (const p of judges()) {
+      if (t.judgments[p.id] === 'guilty') guilty += 1;
+      else if (t.judgments[p.id] === 'innocent') innocent += 1;
+    }
+    // Guilty needs a clear majority of the votes cast; a tie spares them.
+    Object.assign(t, { stage: 'counting', guilty, innocent, convicted: guilty > innocent });
+    say(line('weighing'), 'count');
+    schedule('trial', 4200, revealJudgment);
+  }
+
+  function trialRecord() {
+    const t = S.trial;
+    const entry = S.log.findLast((e) => e.kind === 'vote' && e.round === S.round);
+    if (entry) entry.trial = { guilty: t.guilty, innocent: t.innocent, convicted: t.convicted, judgments: { ...t.judgments } };
+    return entry;
+  }
+
+  function revealJudgment() {
+    if (!trialAt('counting')) return;
+    const t = S.trial;
+    const name = byId(t.accused).name;
+    if (t.convicted) {
+      t.stage = 'lastwords';
+      say(`Guilty, ${t.guilty} to ${t.innocent}. ${line('lastwords', { name })}`, 'gavel');
+      armTrialClock(LASTWORDS_SECS);
+      return;
+    }
+    t.stage = 'done';
+    trialRecord();
+    say(t.guilty === t.innocent
+      ? `The town is split, ${t.guilty} to ${t.innocent}, so ${name} is spared. Nobody leaves today.`
+      : `Innocent, ${t.innocent} to ${t.guilty}. The town spares ${name}. Nobody leaves today.`, 'save');
+  }
+
+  function finishTrial() {
+    if (!trialAt('lastwords')) return;
+    cancel('trial');
+    const t = S.trial;
+    const v = byId(t.accused);
+    t.stage = 'done';
+    t.endsAt = null;
+    v.alive = false;
+    v.out = { round: S.round, how: 'vote' };
+    const entry = trialRecord();
+    if (entry) entry.out = v.id;
+    S.verdict.out = v.id;
+    S.winner = v.role === 'jester' ? 'jester' : checkWin();
+    sayOut(v);
   }
 
   // Re-arm timers after the server restarts mid-game.
@@ -581,6 +703,14 @@ function createRoom(code, saved) {
       case 'verdict':
         if (!S.verdict.revealed) schedule('reveal', 2500, revealVerdict);
         break;
+      case 'trial': {
+        const t = S.trial;
+        if (!t) { S.phase = 'verdict'; break; }
+        if (t.stage === 'defense' || t.stage === 'lastwords') armTrialClock();
+        else if (t.stage === 'judgment' && judgmentComplete()) schedule('trial', 1500, () => { if (trialAt('judgment')) countJudgment(); });
+        else if (t.stage === 'counting') schedule('trial', 2500, revealJudgment);
+        break;
+      }
       case 'day':
         if (S.day && S.day.running) armDayTimer();
         break;
@@ -610,6 +740,10 @@ function createRoom(code, saved) {
     } else if (S.phase === 'day' && S.day && S.day.over) {
       plan = { act: 'start-vote', delay: readTime(S.announce.text) + 2000 };
     } else if (S.phase === 'verdict' && S.verdict && S.verdict.revealed) {
+      plan = S.verdict.accused != null
+        ? { act: 'start-trial', delay: readTime(S.announce.text) + 1500 }
+        : { act: 'next', delay: readTime(S.announce.text) + (S.winner ? 2500 : 5000) };
+    } else if (trialAt('done')) {
       plan = { act: 'next', delay: readTime(S.announce.text) + (S.winner ? 2500 : 5000) };
     }
     if (!plan) return null;
@@ -691,6 +825,26 @@ function createRoom(code, saved) {
         },
       };
     }
+    const t = S.trial;
+    if (S.phase === 'trial' && t && p.alive) {
+      const base = `trial-${S.gameId}-${S.round}`;
+      // A practice player cannot talk, so it gives the floor back quickly.
+      if (p.id === t.accused && (t.stage === 'defense' || t.stage === 'lastwords')) {
+        const stage = t.stage;
+        return { key: `${base}-${stage}`, delay: stage === 'defense' ? between(5000, 9000) : between(3000, 5000), body: () => ({ type: 'done-speaking', stage }) };
+      }
+      if (t.stage === 'judgment' && p.id !== t.accused && !t.judgments[p.id]) {
+        return {
+          key: `${base}-judge`,
+          delay: between(2000, 6000),
+          body: () => {
+            // The Mafia shield their own and convict everyone else; the town leans guilty.
+            const guilty = isMafia(p) ? !isMafia(byId(t.accused)) : randInt(10) < 6;
+            return { type: 'judge', verdict: guilty ? 'guilty' : 'innocent' };
+          },
+        };
+      }
+    }
     return null;
   }
 
@@ -768,7 +922,8 @@ function createRoom(code, saved) {
       morning: m ? (m.revealed ? { killed: m.killed, saved: S.settings.saves ? m.saved : false, revealed: true } : { revealed: false }) : null,
       day: S.day ? { left: dayLeft(), running: S.day.running, over: S.day.over, total: S.settings.timer, ready: Object.keys(S.day.ready || {}).map(Number) } : null,
       voted: S.vote ? Object.keys(S.vote.ballots).map(Number) : null,
-      verdict: vd ? (vd.revealed ? { out: vd.out, tally: vd.tally, skips: vd.skips, reason: vd.reason, revealed: true } : { revealed: false }) : null,
+      verdict: vd ? (vd.revealed ? { out: vd.out, accused: vd.accused, tally: vd.tally, skips: vd.skips, reason: vd.reason, revealed: true } : { revealed: false }) : null,
+      trial: S.phase === 'trial' && S.trial ? trialView() : null,
       winner: pendingReveal() ? null : S.winner,
       nightSteps: S.phase === 'night' ? stepsInGame() : null,
       nightStep: S.night ? S.night.step : null,
@@ -776,9 +931,26 @@ function createRoom(code, saved) {
     };
   }
 
-  // Who voted for whom is only shared when the host chose open votes.
+  // What every screen may know about the trial right now. The result stays
+  // hidden until the narrator announces it.
+  function trialView() {
+    const t = S.trial;
+    const known = t.stage === 'lastwords' || t.stage === 'done';
+    return {
+      accused: t.accused,
+      stage: t.stage,
+      left: trialLeft(),
+      total: t.stage === 'defense' ? DEFENSE_SECS : t.stage === 'lastwords' ? LASTWORDS_SECS : null,
+      judged: Object.keys(t.judgments).map(Number),
+      judges: judges().length,
+      result: known ? { guilty: t.guilty, innocent: t.innocent, convicted: t.convicted } : null,
+    };
+  }
+
+  // Who voted for whom, and who said guilty, is only shared when the host chose open votes.
   function sharedLog() {
-    return S.settings.openVotes ? S.log : S.log.map(({ ballots, ...e }) => e);
+    if (S.settings.openVotes) return S.log;
+    return S.log.map(({ ballots, trial, ...e }) => (trial ? { ...e, trial: { guilty: trial.guilty, innocent: trial.innocent, convicted: trial.convicted } } : e));
   }
 
   function scoreboard() {
@@ -797,9 +969,11 @@ function createRoom(code, saved) {
     if (S.verdict) {
       v.verdict = {
         out: S.verdict.revealed ? S.verdict.out : null,
+        accused: S.verdict.revealed ? S.verdict.accused : null,
         tally: S.verdict.tally, skips: S.verdict.skips, reason: S.verdict.reason, revealed: S.verdict.revealed,
       };
     }
+    if (S.settings.openVotes && trialAt('done')) v.judgments = S.trial.judgments;
     return {
       ...v,
       announce: S.announce,
@@ -861,6 +1035,7 @@ function createRoom(code, saved) {
       v.turn = turn;
     }
     if (S.vote && p.alive) v.myVote = S.vote.ballots[p.id] ?? null;
+    if (trialAt('judgment') && p.alive && p.id !== S.trial.accused) v.myJudgment = S.trial.judgments[p.id] ?? null;
     if (S.phase === 'over') {
       v.log = sharedLog();
       v.scores = scoreboard();
@@ -935,6 +1110,21 @@ function createRoom(code, saved) {
       if (living().every((q) => S.vote.ballots[q.id] != null)) schedule('vote', 1500, () => { if (S.phase === 'vote') closeVote(); });
       return {};
     }
+    if (type === 'judge') {
+      if (!trialAt('judgment') || !p.alive || p.id === S.trial.accused) return { error: 'You cannot vote right now.' };
+      if (body.verdict !== 'guilty' && body.verdict !== 'innocent') return { error: 'Choose guilty or innocent.' };
+      S.trial.judgments[p.id] = body.verdict;
+      if (judgmentComplete()) schedule('trial', 1500, () => { if (trialAt('judgment')) countJudgment(); });
+      return {};
+    }
+    if (type === 'done-speaking') {
+      // The accused hands the floor back early. A late second tap is ignored.
+      if (!S.trial || S.trial.accused !== p.id) return { error: 'Not now.' };
+      if (body.stage !== S.trial.stage || !trialAt(body.stage)) return {};
+      if (body.stage === 'defense') startJudgment();
+      else if (body.stage === 'lastwords') finishTrial();
+      return {};
+    }
 
     // Night actions
     const step = stepOf(p);
@@ -994,7 +1184,7 @@ function createRoom(code, saved) {
         const s = body.settings || {};
         const st = S.settings;
         if ('mafia' in s) st.mafia = Math.max(0, Math.min(6, Number(s.mafia) || 0));
-        for (const k of ['godfather', 'doctor', 'detective', 'jester', 'reveal', 'saves', 'openVotes', 'ghosts', 'auto']) if (k in s) st[k] = !!s[k];
+        for (const k of ['godfather', 'doctor', 'detective', 'jester', 'reveal', 'saves', 'openVotes', 'ghosts', 'trial', 'auto']) if (k in s) st[k] = !!s[k];
         if ('timer' in s) st.timer = [0, 60, 120, 180, 300, 420].includes(Number(s.timer)) ? Number(s.timer) : 180;
         return {};
       }
@@ -1084,9 +1274,22 @@ function createRoom(code, saved) {
         cancel('vote');
         closeVote();
         return {};
+      case 'start-trial':
+        if (S.phase !== 'verdict' || !S.verdict.revealed || S.verdict.accused == null) return { error: 'Not now.' };
+        startTrial();
+        return {};
+      case 'trial-next':
+        // The host cuts the defence or last words short, or closes the trial vote.
+        if (trialAt('defense')) startJudgment();
+        else if (trialAt('judgment')) countJudgment();
+        else if (trialAt('lastwords')) finishTrial();
+        else return { error: 'Not now.' };
+        return {};
       case 'next':
-        if (S.phase !== 'verdict') return { error: 'Not now.' };
-        if (!S.verdict.revealed) return { error: 'Wait for the count to finish.' };
+        if (S.phase === 'verdict') {
+          if (!S.verdict.revealed) return { error: 'Wait for the count to finish.' };
+          if (S.verdict.accused != null) return { error: 'Start the trial first.' };
+        } else if (!trialAt('done')) return { error: 'Not now.' };
         if (S.winner) S.phase = 'over';
         else startNight();
         return {};
@@ -1161,7 +1364,7 @@ function createRoom(code, saved) {
   }
 
   function tick() {
-    if ((S.phase === 'day' && S.day && S.day.running) || (S.phase === 'night' && S.night && S.night.acting)) broadcastHost();
+    if ((S.phase === 'day' && S.day && S.day.running) || (S.phase === 'night' && S.night && S.night.acting) || (S.phase === 'trial' && S.trial && S.trial.endsAt)) broadcastHost();
   }
 
   function ping() {

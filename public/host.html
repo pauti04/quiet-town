@@ -126,6 +126,7 @@
   @keyframes sunrise { to { transform: translateY(38%); } }
   .victim { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; animation: rise 0.8s ease both; }
   .victim .av { animation: fade-out 2.4s ease 0.6s both; }
+  .victim.is-accused .av { animation: none; }
   @keyframes fade-out { from { filter: none; opacity: 1; } to { filter: grayscale(1); opacity: 0.5; } }
 
   /* Day */
@@ -313,6 +314,7 @@
       count: (t) => { for (let i = 0; i < 7; i++) { thud(t + i * 0.55, 0.28); thud(t + i * 0.55 + 0.17, 0.16); } },
       win: (t) => { [262, 330, 392, 523].forEach((f) => bell(f, t, 0.06, 3.4)); [523, 659, 784].forEach((f, i) => bell(f, t + 0.5 + i * 0.12, 0.05, 2.4)); },
       tick: (t) => tone(1400, t, 0.04, { type: 'square', gain: 0.025 }),
+      gavel: (t) => { thud(t, 0.55); tone(180, t, 0.08, { type: 'triangle', gain: 0.08 }); thud(t + 0.34, 0.45); tone(180, t + 0.34, 0.08, { type: 'triangle', gain: 0.06 }); },
     };
     function cue(name) {
       if (!prefs.fx || !CUES[name]) return;
@@ -428,7 +430,7 @@
     speechSynthesis.speak(u);
   }
   // Let a sound cue land before the narrator starts talking.
-  const CUE_LEAD = { death: 1000, dawn: 900, night: 1000, win: 700, count: 200, save: 500 };
+  const CUE_LEAD = { death: 1000, dawn: 900, night: 1000, win: 700, count: 200, save: 500, gavel: 800 };
   let speakTimer = null;
   function announce(a) {
     Sound.cue(a.cue);
@@ -549,7 +551,7 @@
   const alive = () => V.players.filter((p) => p.alive);
   const inGame = () => !['lobby', 'over'].includes(V.phase);
   function sky() {
-    if (['morning', 'day', 'vote', 'verdict'].includes(V.phase)) return 'day';
+    if (['morning', 'day', 'vote', 'verdict', 'trial'].includes(V.phase)) return 'day';
     if (V.phase === 'over') return V.winner === 'mafia' ? 'night' : 'day';
     return 'night';
   }
@@ -562,6 +564,7 @@
       case 'day': return `Day ${V.round}`;
       case 'vote': return `Day ${V.round} vote`;
       case 'verdict': return `Day ${V.round} verdict`;
+      case 'trial': return `Day ${V.round} trial`;
       case 'over': return 'Game over';
       default: return '';
     }
@@ -588,6 +591,10 @@
       if (mode === 'ready' && p.ready) badge = 'Ready';
       if (mode === 'vote' && p.alive && voted.has(p.id)) badge = 'Voted';
       if (mode === 'day' && p.alive && V.day && (V.day.ready || []).includes(p.id)) badge = 'Ready';
+      if (mode === 'judge' && p.alive && V.trial) {
+        if (p.id === V.trial.accused) badge = 'On trial';
+        else if ((V.trial.judged || []).includes(p.id)) badge = 'Voted';
+      }
       const sub = p.role ? ROLES[p.role].name : out ? outLabel(p) : p.bot ? 'Practice' : '';
       const avClass = out ? 'is-out' : mode === 'night' ? 'is-asleep' : '';
       return `<li class="tile ${out ? 'is-out' : ''} ${badge ? 'is-marked' : ''}">
@@ -669,6 +676,7 @@
             ${row('Detective', 'Learns if one player is Mafia each night.', sw('detective', 'Detective'))}
             ${row('Jester', 'Wins alone if the town votes them out.', sw('jester', 'Jester'))}
             <p class="group-label">Rules</p>
+            ${row('Trial before anyone is voted out', 'The player with the most votes gets 30 seconds to defend themselves, then the rest vote guilty or innocent.', sw('trial', 'Trial'))}
             ${row('Reveal roles when someone is out', 'Off keeps everyone guessing until the end.', sw('reveal', 'Reveal roles'))}
             ${row('Announce Doctor saves', 'The narrator says when the Doctor saved someone.', sw('saves', 'Announce saves'))}
             ${row('Show who voted for whom', 'Shown on this screen after each vote.', sw('openVotes', 'Open votes'))}
@@ -798,7 +806,7 @@
     <section class="center">
       <p class="eyebrow">Day ${V.round} vote</p>
       <h1 class="display huge">Vote on your phone.</h1>
-      <p class="sub">Most votes is out. A tie, or more skips than votes, means nobody leaves. ${voted.size} of ${list.length} have voted.</p>
+      <p class="sub">${V.settings.trial ? 'Most votes goes on trial.' : 'Most votes is out.'} A tie, or more skips than votes, means nobody leaves. ${voted.size} of ${list.length} have voted.</p>
       ${townHTML('vote')}
       <div class="actions">
         <button type="button" class="btn btn-quiet" data-act="close-vote">Close the vote now</button>
@@ -818,13 +826,26 @@
         ${p ? avatar(p, 30) : '<span></span>'}<span class="who">${label}</span><span class="bar"><i style="width:${(n / max) * 100}%"></i></span><span class="n">${n}</span>
         ${voters.length ? `<span class="voters">${voters.map((q) => avatar(q, 22)).join('')}<span>${voters.map((q) => esc(q.name)).join(', ')}</span></span>` : ''}
       </div>`;
-    const tally = `<div class="tally ${vd.revealed ? 'is-final' : ''}">${rows.map(([id, n]) => row(P(id), nm(id), n, votersFor(id), vd.revealed && id === vd.out)).join('')}${vd.skips ? row(null, 'Skipped', vd.skips, votersFor(-1), false) : ''}</div>`;
+    const tally = `<div class="tally ${vd.revealed ? 'is-final' : ''}">${rows.map(([id, n]) => row(P(id), nm(id), n, votersFor(id), vd.revealed && (id === vd.out || id === vd.accused))).join('')}${vd.skips ? row(null, 'Skipped', vd.skips, votersFor(-1), false) : ''}</div>`;
     if (!vd.revealed) {
       return `
       <section class="center">
         <p class="eyebrow">Day ${V.round} verdict</p>
         <h1 class="display huge">Counting the votes.</h1>
         ${tally}
+      </section>`;
+    }
+    const accused = vd.accused != null ? P(vd.accused) : null;
+    if (accused) {
+      return `
+      <section class="center">
+        <p class="eyebrow">Day ${V.round} verdict</p>
+        <div class="victim is-accused">${avatar(accused, 96)}<h1 class="display huge">${esc(accused.name)} goes on trial.</h1></div>
+        <p class="sub">Most votes. ${esc(accused.name)} gets 30 seconds to make their case, then everyone else decides.</p>
+        ${tally}
+        <div class="actions">
+          ${stepButton('start-trial', 'Begin the trial')}
+        </div>
       </section>`;
     }
     const out = vd.out != null ? P(vd.out) : null;
@@ -837,6 +858,87 @@
       ${out ? `<div class="victim">${avatar(out, 96)}<h1 class="display huge">${esc(out.name)} is out.</h1></div>` : '<h1 class="display huge">Nobody leaves.</h1>'}
       <p class="sub">${line}</p>
       ${tally}
+      <div class="actions">
+        ${stepButton('next', V.winner ? 'See who won' : 'Night falls')}
+      </div>
+    </section>`;
+  }
+
+  // Guilty against innocent, with names when votes are open.
+  function judgmentTally(r) {
+    const max = Math.max(1, r.guilty, r.innocent);
+    const j = V.judgments;
+    const voters = (verdict) => (j ? Object.entries(j).filter(([, x]) => x === verdict).map(([id]) => P(Number(id))).filter(Boolean) : []);
+    const row = (label, n, list, i, hot) => `
+      <div class="tally-row ${hot ? 'is-out' : ''}" style="--i:${i}">
+        <span></span><span class="who">${label}</span><span class="bar"><i style="width:${(n / max) * 100}%"></i></span><span class="n">${n}</span>
+        ${list.length ? `<span class="voters">${list.map((q) => avatar(q, 22)).join('')}<span>${list.map((q) => esc(q.name)).join(', ')}</span></span>` : ''}
+      </div>`;
+    return `<div class="tally">${row('Guilty', r.guilty, voters('guilty'), 0, r.convicted)}${row('Innocent', r.innocent, voters('innocent'), 1, false)}</div>`;
+  }
+
+  function vTrial() {
+    const t = V.trial || {};
+    const a = P(t.accused);
+    if (!a) return '';
+    const name = esc(a.name);
+    const r = t.result || {};
+    const eyebrow = `<p class="eyebrow">Day ${V.round} trial</p>`;
+    const clock = `<p class="clock ${t.left <= 5 ? 'is-low' : ''}" id="clock">${mmss(t.left || 0)}</p>`;
+    if (t.stage === 'defense') {
+      return `
+      <section class="center">
+        ${eyebrow}
+        <div class="victim is-accused">${avatar(a, 96)}<h1 class="display huge">${name} has the floor.</h1></div>
+        ${clock}
+        <p class="sub">${name} has ${t.total} seconds to make their case. Everyone else, listen.</p>
+        <div class="actions">
+          <button type="button" class="btn btn-quiet" data-act="trial-next">End the defence</button>
+        </div>
+      </section>`;
+    }
+    if (t.stage === 'judgment') {
+      return `
+      <section class="center">
+        ${eyebrow}
+        <h1 class="display huge">Guilty or innocent?</h1>
+        <p class="sub">Everyone but ${name} votes on their phone. Guilty needs more votes than innocent; a tie spares ${name}. ${(t.judged || []).length} of ${t.judges} have voted.</p>
+        ${townHTML('judge')}
+        <div class="actions">
+          <button type="button" class="btn btn-quiet" data-act="trial-next">Close the vote now</button>
+        </div>
+      </section>`;
+    }
+    if (t.stage === 'counting') {
+      return `
+      <section class="center">
+        ${eyebrow}
+        <div class="victim is-accused">${avatar(a, 96)}<h1 class="display huge">The verdict.</h1></div>
+        <p class="sub">Phones down.</p>
+      </section>`;
+    }
+    if (t.stage === 'lastwords') {
+      return `
+      <section class="center">
+        ${eyebrow}
+        <div class="victim is-accused">${avatar(a, 96)}<h1 class="display huge">Guilty, ${r.guilty} to ${r.innocent}.</h1></div>
+        ${clock}
+        <p class="sub">${name}, any last words?</p>
+        <div class="actions">
+          <button type="button" class="btn btn-quiet" data-act="trial-next">End last words</button>
+        </div>
+      </section>`;
+    }
+    const head = r.convicted
+      ? `<div class="victim">${avatar(a, 96)}<h1 class="display huge">${name} is out.</h1></div>
+         <p class="sub">Found guilty, ${r.guilty} to ${r.innocent}. ${a.role ? `${name} was ${rolePhrase(a.role)}.` : 'Their role stays secret.'}</p>`
+      : `<div class="victim is-accused">${avatar(a, 96)}<h1 class="display huge">${name} is spared.</h1></div>
+         <p class="sub">${r.guilty === r.innocent ? `The town split ${r.guilty} to ${r.innocent}, and a tie spares them.` : `Innocent, ${r.innocent} to ${r.guilty}.`} Nobody leaves today.</p>`;
+    return `
+    <section class="center">
+      ${eyebrow}
+      ${head}
+      ${judgmentTally(r)}
       <div class="actions">
         ${stepButton('next', V.winner ? 'See who won' : 'Night falls')}
       </div>
@@ -896,9 +998,14 @@
         if (e.inspect) lines.push(`The Detective checked ${nm(e.inspect.target)}: ${e.inspect.isMafia ? 'Mafia' : 'not Mafia'}.`);
         return `<li><span class="when">Night ${e.round}</span><p>${lines.join(' ')}</p></li>`;
       }
-      const txt = e.out != null
-        ? `The town voted out ${nm(e.out)}, ${rolePhrase(P(e.out).role)}.`
-        : e.reason === 'tie' ? 'The vote tied. Nobody left.' : 'Nobody was voted out.';
+      let txt;
+      if (e.accused != null && e.trial) {
+        const tr = e.trial;
+        txt = tr.convicted
+          ? `${nm(e.accused)} went on trial and was found guilty, ${tr.guilty} to ${tr.innocent}. ${nm(e.accused)} was ${rolePhrase(P(e.accused).role)}.`
+          : `${nm(e.accused)} went on trial and was spared, ${tr.innocent} to ${tr.guilty}.`;
+      } else if (e.out != null) txt = `The town voted out ${nm(e.out)}, ${rolePhrase(P(e.out).role)}.`;
+      else txt = e.reason === 'tie' ? 'The vote tied. Nobody left.' : 'Nobody was voted out.';
       return `<li><span class="when">Day ${e.round}</span><p>${txt}</p></li>`;
     }).join('');
     return `
@@ -928,7 +1035,7 @@
     </section>`;
   }
 
-  const VIEWS = { lobby: vLobby, roles: vRoles, night: vNight, morning: vMorning, day: vDay, vote: vVote, verdict: vVerdict, over: vOver };
+  const VIEWS = { lobby: vLobby, roles: vRoles, night: vNight, morning: vMorning, day: vDay, vote: vVote, verdict: vVerdict, trial: vTrial, over: vOver };
 
   // ---------------------------------------------------------- dialogs
   function renderModal() {
@@ -1008,9 +1115,10 @@
 
   // ---------------------------------------------------------- render
   function structuralKey() {
-    const { day, stepAge, auto, ...rest } = V;
+    const { day, stepAge, auto, trial, ...rest } = V;
     return JSON.stringify({
       rest,
+      trial: trial && { ...trial, left: undefined, low: trial.left != null && trial.left <= 5 },
       auto: auto && auto.key,
       dayReady: day && day.ready,
       dayRunning: day && day.running,
@@ -1031,15 +1139,21 @@
     $('#repeatBtn').hidden = V.phase === 'lobby';
     paintActivation();
     syncAmbient();
-    // Tick for the last ten seconds of discussion.
+    // Tick for the last ten seconds of discussion, and the last five of a defence.
     if (V.phase === 'day' && V.day && V.day.running && V.day.left <= 10 && V.day.left > 0 && V.day.left !== lastTick) {
       lastTick = V.day.left;
+      Sound.cue('tick');
+    }
+    const tl = V.phase === 'trial' && V.trial ? V.trial.left : null;
+    if (tl != null && tl <= 5 && tl > 0 && `${V.trial.stage}-${tl}` !== lastTick) {
+      lastTick = `${V.trial.stage}-${tl}`;
       Sound.cue('tick');
     }
     const key = structuralKey();
     if (key === lastKey) {
       const c = $('#clock');
-      if (c && V.day) c.textContent = mmss(V.day.left);
+      if (c && tl != null) c.textContent = mmss(tl);
+      else if (c && V.day) c.textContent = mmss(V.day.left);
       return;
     }
     lastKey = key;

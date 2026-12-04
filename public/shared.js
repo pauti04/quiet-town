@@ -154,7 +154,8 @@
             <li><b>Night.</b> Everyone closes their eyes. The host calls each role in turn${on('doctor') || on('detective') ? ': the Mafia first, then the ' + [on('doctor') && 'Doctor', on('detective') && 'Detective'].filter(Boolean).join(', then the ') : ''}. When yours is called, open your eyes, make your pick on your phone, and close them again.</li>
             <li><b>Morning.</b> Everyone opens their eyes. The host reveals what happened in the night.</li>
             <li><b>Day.</b> Talk. Share what you noticed, accuse, defend, bluff. You can mark your own private hunches on your phone. When you are done talking, tap Ready to vote; once everyone still in is ready, the vote opens.</li>
-            <li><b>Vote.</b> Vote on your phone for who should leave, or skip. Most votes is out. A tie, or more skips than votes, means nobody leaves.</li>
+            <li><b>Vote.</b> Vote on your phone for who should leave, or skip. ${on('trial') ? 'Most votes goes on trial.' : 'Most votes is out.'} A tie, or more skips than votes, means nobody leaves.</li>${on('trial') ? `
+            <li><b>Trial.</b> The accused gets 30 seconds to make their case out loud. Then everyone else votes guilty or innocent on their phone. Guilty needs more votes than innocent, so a tie spares them. If they are found guilty, they get a moment for last words, then they are out.</li>` : ''}
           </ol>
         </section>
         <section>

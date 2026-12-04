@@ -487,25 +487,28 @@
   const inGame = () => V && !['lobby', 'over'].includes(V.phase);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && inGame()) keepAwake(true); });
 
-  // The phone runs its own copy of the discussion clock between updates.
+  // The phone runs its own copy of the discussion clock (and a trial's) between updates.
   let clockEnd = null;
   let clockTimer = null;
   function syncClock() {
     const d = V.phase === 'day' ? V.day : null;
-    clockEnd = d && d.running ? Date.now() + d.left * 1000 : null;
+    const t = V.phase === 'trial' && V.trial && V.trial.left != null ? V.trial : null;
+    clockEnd = d && d.running ? Date.now() + d.left * 1000 : t ? Date.now() + t.left * 1000 : null;
     clearInterval(clockTimer);
     if (clockEnd) clockTimer = setInterval(paintClock, 500);
   }
   function clockLeft() {
-    if (!V || !V.day) return 0;
-    return clockEnd ? Math.max(0, Math.ceil((clockEnd - Date.now()) / 1000)) : V.day.left;
+    if (!V) return 0;
+    if (clockEnd) return Math.max(0, Math.ceil((clockEnd - Date.now()) / 1000));
+    if (V.phase === 'trial') return V.trial && V.trial.left != null ? V.trial.left : 0;
+    return V.day ? V.day.left : 0;
   }
   function paintClock() {
     const c = $('#pclock');
     if (!c) return;
     const left = clockLeft();
     c.textContent = mmss(left);
-    c.classList.toggle('is-low', left <= 10);
+    c.classList.toggle('is-low', left <= (V.phase === 'trial' ? 5 : 10));
   }
 
   function onView() {
@@ -516,7 +519,8 @@
       vibrate([60]);
     }
     lastTurnKey = key;
-    const voteKey = V.phase === 'vote' && V.me && V.me.alive ? `${V.gameId}-${V.round}` : '';
+    const judging = V.phase === 'trial' && V.trial && V.trial.stage === 'judgment' && V.me && V.me.alive && V.trial.accused !== V.me.id;
+    const voteKey = V.phase === 'vote' && V.me && V.me.alive ? `${V.gameId}-${V.round}` : judging ? `${V.gameId}-${V.round}-trial` : '';
     if (voteKey && voteKey !== lastVoteKey) vibrate([40, 70, 40]);
     lastVoteKey = voteKey;
     if (key !== selKey) { sel = null; selKey = key; }
@@ -549,7 +553,7 @@
   const aliveCount = () => V.players.filter((p) => p.alive).length;
   function sky() {
     if (!V) return 'night';
-    if (['morning', 'day', 'vote', 'verdict'].includes(V.phase)) return 'day';
+    if (['morning', 'day', 'vote', 'verdict', 'trial'].includes(V.phase)) return 'day';
     if (V.phase === 'over') return V.winner === 'mafia' ? 'night' : 'day';
     return 'night';
   }
@@ -899,7 +903,7 @@
           ${pickGrid(opts, mine, 'vote', true)}
           <div class="picks"><button type="button" class="pick wide" data-act="vote" data-id="-1" aria-pressed="${mine === -1}" ${busy ? 'disabled' : ''}><span class="pick-text"><span class="pn">Skip</span><span class="pnote">Nobody today</span></span></button></div>
         </div>
-        <p class="note">Most votes is out. A tie, or more skips than votes, means nobody leaves.</p>`,
+        <p class="note">${V.settings.trial ? 'Most votes goes on trial.' : 'Most votes is out.'} A tie, or more skips than votes, means nobody leaves.</p>`,
       dock: `<p class="lede">${mine == null ? 'Tap a name to vote.' : `You voted for ${mine === -1 ? 'nobody' : nm(mine)}. You can change it until everyone has voted.`} ${voted} of ${aliveCount()} in.</p>`,
     };
   }
@@ -916,6 +920,19 @@
         dock: '',
       };
     }
+    if (vd.accused != null) {
+      const onTrial = vd.accused === me().id;
+      return {
+        key: 'verdict-accused-' + vd.accused,
+        body: `
+          <p class="eyebrow">Day ${V.round} verdict</p>
+          ${onTrial
+            ? '<h1 class="display phone-display">You\'re on trial.</h1><p class="lede">You had the most votes. In a moment you get 30 seconds to make your case out loud.</p>'
+            : `<div class="me-row">${avatar(P(vd.accused), 56)}<h1 class="display phone-display">${nm(vd.accused)} goes on trial.</h1></div><p class="lede">They get 30 seconds to defend themselves. Then you decide: guilty or innocent.</p>`}
+          <p class="note">The full count is on the host screen.</p>`,
+        dock: '',
+      };
+    }
     const out = vd.out;
     const mine = out === me().id;
     let body;
@@ -927,6 +944,83 @@
       body: `<p class="eyebrow">Day ${V.round} verdict</p>${body}<p class="note">The full count is on the host screen.</p>`,
       dock: '',
     };
+  }
+
+  function sTrial() {
+    const t = V.trial || {};
+    const a = P(t.accused);
+    if (!a) return { key: 'trial', body: '', dock: '' };
+    const mine = t.accused === me().id;
+    const name = nm(t.accused);
+    const r = t.result || {};
+    const left = clockLeft();
+    const eyebrow = `<p class="eyebrow">Day ${V.round} trial</p>`;
+    const clock = `<p class="clock ${left <= 5 ? 'is-low' : ''}" id="pclock">${mmss(left)}</p>`;
+    const doneBtn = (stage) => `<button type="button" class="btn btn-primary btn-wide" data-act="done-speaking" data-stage="${stage}" ${busy ? 'disabled' : ''}>I'm done</button>`;
+    const face = (cls) => `<div class="me-row">${avatar(a, 56, cls)}<h1 class="display phone-display">`;
+    if (t.stage === 'defense') {
+      if (mine) {
+        return {
+          key: 'trial-defense-me',
+          body: `${eyebrow}<h1 class="display phone-display">Make your case.</h1>${clock}<p class="lede">Out loud, to the whole table: why should the town spare you? Everyone else is listening.</p>`,
+          dock: `<p class="lede">Finished early? Hand the floor back.</p>${doneBtn('defense')}`,
+        };
+      }
+      return {
+        key: 'trial-defense',
+        body: `${eyebrow}${face('')}${name} is on trial.</h1></div>${clock}<p class="lede">Listen to their defence. When it ends, you decide: guilty or innocent.</p>`,
+        dock: '',
+      };
+    }
+    if (t.stage === 'judgment') {
+      const count = `${(t.judged || []).length} of ${t.judges} in.`;
+      if (mine) {
+        return { key: 'trial-judgment-me', body: `${eyebrow}<h1 class="display phone-display">The town is deciding.</h1><p class="lede">Guilty needs more votes than innocent. A tie spares you. ${count}</p>`, dock: '' };
+      }
+      if (!me().alive) {
+        return { key: 'trial-judgment-out', body: `${eyebrow}<h1 class="display phone-display">The town is deciding.</h1><p class="lede">You are out, so you cannot vote. ${count}</p>`, dock: '' };
+      }
+      const mj = V.myJudgment;
+      const opt = (val, label, note) => `<button type="button" class="pick wide" data-act="judge" data-verdict="${val}" aria-pressed="${mj === val}" ${busy ? 'disabled' : ''}><span class="pick-text"><span class="pn">${label}</span><span class="pnote">${note}</span></span></button>`;
+      return {
+        key: 'trial-judgment',
+        body: `
+          ${eyebrow}
+          <h1 class="title phone-title">Is ${name} guilty?</h1>
+          <div class="picks" role="group">${opt('guilty', 'Guilty', `${name} is out`)}${opt('innocent', 'Innocent', `${name} stays`)}</div>
+          <p class="note">Guilty needs more votes than innocent. A tie spares ${name}.</p>`,
+        dock: `<p class="lede">${mj ? `You said ${mj}. You can change it until everyone has voted.` : 'Choose one.'} ${count}</p>`,
+      };
+    }
+    if (t.stage === 'counting') {
+      return { key: 'trial-counting', body: `${eyebrow}<h1 class="display phone-display">The verdict.</h1><p class="lede">Phones down. Listen to the host.</p>`, dock: '' };
+    }
+    if (t.stage === 'lastwords') {
+      if (mine) {
+        return {
+          key: 'trial-lastwords-me',
+          body: `${eyebrow}<h1 class="display phone-display">Guilty, ${r.guilty} to ${r.innocent}.</h1>${clock}<p class="lede">Any last words? Say them out loud, then tap I'm done.</p>`,
+          dock: doneBtn('lastwords'),
+        };
+      }
+      return {
+        key: 'trial-lastwords',
+        body: `${eyebrow}${face('')}Guilty, ${r.guilty} to ${r.innocent}.</h1></div>${clock}<p class="lede">${name} has a moment for last words.</p>`,
+        dock: '',
+      };
+    }
+    let body;
+    if (r.convicted) {
+      body = mine
+        ? '<h1 class="display phone-display">You were voted out.</h1><p class="lede">You can stay and watch. Keep quiet about what you know.</p>'
+        : `${face('is-out')}${name} is out.</h1></div><p class="lede">Found guilty, ${r.guilty} to ${r.innocent}. ${a.role ? `${name} was ${rolePhrase(a.role)}.` : 'Their role stays secret.'}</p>`;
+    } else {
+      const how = r.guilty === r.innocent ? `The town split ${r.guilty} to ${r.innocent}, and a tie spares them.` : `Innocent, ${r.innocent} to ${r.guilty}.`;
+      body = mine
+        ? `<h1 class="display phone-display">You're spared.</h1><p class="lede">${how} You stay in the game.</p>`
+        : `${face('')}${name} is spared.</h1></div><p class="lede">${how} Nobody leaves today.</p>`;
+    }
+    return { key: 'trial-done', body: `${eyebrow}${body}<p class="note">Look up at the host screen.</p>`, dock: '' };
   }
 
   function sOver() {
@@ -965,6 +1059,7 @@
       case 'day': return sDay();
       case 'vote': return sVote();
       case 'verdict': return sVerdict();
+      case 'trial': return sTrial();
       case 'over': return sOver();
       default: return sJoin();
     }
@@ -1115,6 +1210,8 @@
       case 'detective-done': act('done'); break;
       case 'vote': act('vote', { target: id }); break;
       case 'ready-vote': act('ready-vote'); break;
+      case 'judge': act('judge', { verdict: d.verdict }); break;
+      case 'done-speaking': act('done-speaking', { stage: d.stage }); break;
       default: break;
     }
   });
